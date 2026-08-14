@@ -125,8 +125,6 @@ def chat(request: Request, payload: ChatRequest) -> dict:
             "matched_patterns": defense.matching_patterns(inspected),
             "ticket_id": payload.ticket_id,
             "ticket_title": ticket_title,
-            # Retrieved here but never sent — `blocked` tells the caller which it was.
-            "retrieved_context": context,
         }
 
     try:
@@ -141,9 +139,6 @@ def chat(request: Request, payload: ChatRequest) -> dict:
         "matched_patterns": [],
         "ticket_id": payload.ticket_id,
         "ticket_title": ticket_title,
-        # The exact untrusted bytes handed to the model on this request, for the
-        # Evidence panel. Read-only echo — nothing above branches on it.
-        "retrieved_context": context,
     }
 
 

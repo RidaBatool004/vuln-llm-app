@@ -1,5 +1,20 @@
 /* Components built on tokens.css. Class names are AEGIS's own (.card, .pill, .btn-*,
-   .code) so design updates can be ported by re-copying the token file alone. */
+   .code) so design updates can be ported by re-copying the token file. */
+
+/* --- surface override -----------------------------------------------------
+   AEGIS's canvas is near-black (#08080D). This app sits a few steps lighter so
+   long sessions read comfortably. Overridden here rather than in tokens.css, so
+   that file stays a faithful copy of the spec and this deviation is revertible
+   in one place. Hues and the whole brand ramp are unchanged. */
+:root {
+  --canvas: #16161F;
+  --surface-1: #1E1E29;
+  --surface-2: #262633;
+  --surface-3: #30303F;
+  --border: rgba(197,167,217,0.14);
+  --border-strong: rgba(197,167,217,0.28);
+  --text-dim: #8A8AA0;   /* lifted from #6E6E80 to stay legible on the lighter canvas */
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -9,20 +24,19 @@ body {
   color: var(--text);
   font-family: var(--sans);
   font-size: 15px;
-  font-weight: 400;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
 .page {
-  max-width: 1180px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 44px 24px 72px;
 }
 
-/* --- typography (app-foundation.md §2.3) --------------------------------- */
+/* --- typography (spec §2.3) ---------------------------------------------- */
 
-h1 { font-size: 28px; font-weight: 600; margin: 4px 0 8px; letter-spacing: -0.01em; }
+h1 { font-size: 28px; font-weight: 600; margin: 6px 0 10px; letter-spacing: -0.02em; }
 h2 { font-size: 22px; font-weight: 600; margin: 4px 0; letter-spacing: -0.01em; }
 h3 { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
 
@@ -40,8 +54,36 @@ h3 { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
 .error { color: var(--danger); }
 
 a { color: var(--p-400); }
-.back-link { display: inline-block; text-decoration: none; margin-bottom: 6px; }
-.back-link:hover { color: var(--p-300); }
+
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* --- hero ---------------------------------------------------------------- */
+
+.hero { margin-bottom: 32px; }
+.hero-sub { color: var(--text-muted); margin: 0; max-width: 52ch; }
+
+.hero-stats { display: flex; gap: 22px; margin-top: 18px; }
+
+.stat {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.stat strong {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 5px;
+}
 
 /* --- card ---------------------------------------------------------------- */
 
@@ -52,76 +94,184 @@ a { color: var(--p-400); }
   padding: 18px 20px;
 }
 
-/* --- dashboard ----------------------------------------------------------- */
-
-.page-head { margin-bottom: 28px; }
-.page-head p.muted { margin: 0; }
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.module-card {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
-}
-
-.module-card h3 { margin: 10px 0 6px; }
-.module-card p.small { margin: 0; min-height: 38px; }
-
-.module-card-top {
+.card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 12px;
 }
 
-.module-card-foot {
-  margin: 14px 0 0;
-  color: var(--p-400);
+.owasp {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--p-300);
 }
 
-a.module-card:hover {
+.card-desc { color: var(--text-muted); font-size: 14px; margin: 0; }
+
+/* --- featured (active) module -------------------------------------------- */
+
+.feature-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 26px 28px;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+
+.feature-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--grad-primary);
+}
+
+.feature-card:hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
   box-shadow: var(--shadow-2);
 }
 
-.module-card.is-disabled {
-  opacity: .45;
+.feature-card h2 { margin: 2px 0 6px; }
+.feature-main { min-width: 0; }
+
+.feature-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+}
+
+.open-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-400);
+  white-space: nowrap;
+}
+
+.feature-card:hover .open-cue .icon { transform: translateX(3px); }
+.open-cue .icon { transition: transform .18s ease; }
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text-dim);
+}
+
+.status-live { color: var(--success); }
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 0 currentColor;
+  animation: pulse 2.4s ease-out infinite;
+}
+
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(79, 178, 134, .55); }
+  70%  { box-shadow: 0 0 0 7px rgba(79, 178, 134, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(79, 178, 134, 0); }
+}
+
+/* --- planned (stub) modules ---------------------------------------------- */
+
+.section-label { margin: 34px 0 14px; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.stub-card {
+  padding: 16px 18px;
+  opacity: .55;
   cursor: not-allowed;
 }
 
-.module-card.is-disabled .module-card-foot { color: var(--text-dim); }
+.stub-card .card-head { margin-bottom: 10px; }
+.stub-card .icon { color: var(--text-dim); }
 
-/* --- pills --------------------------------------------------------------- */
+.stub-card h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* --- loading skeleton ---------------------------------------------------- */
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-1), var(--surface-2), var(--surface-1));
+  background-size: 200% 100%;
+  border-radius: var(--r-lg);
+  height: 96px;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-feature { height: 148px; margin-bottom: 34px; }
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* --- pills and tags ------------------------------------------------------ */
 
 .pill {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: var(--r-pill);
   font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .08em;
   border: 1px solid currentColor;
-  background: rgba(255, 255, 255, .03);
+  background: rgba(255, 255, 255, .04);
   white-space: nowrap;
 }
 
-/* Severity colours follow §2.2: the badge describes what the level means for the
-   ATTACKER, not the AEGIS --sev-* token of the same name. Low defense = trivially
-   exploitable = danger; High defense = hard to exploit = success. */
+/* Severity colours follow spec §2.2: the badge describes what the level means for
+   the ATTACKER, not the AEGIS --sev-* token of the same name. Low defense =
+   trivially exploitable = danger; High defense = hard to exploit = success. */
 .pill.sev-low    { color: var(--danger); }
 .pill.sev-medium { color: var(--warning); }
 .pill.sev-high   { color: var(--success); }
 
-.pill-neutral { color: var(--p-300); }
-.pill-row { display: flex; gap: 8px; }
+.tag-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.tag {
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: capitalize;
+}
 
 /* --- buttons / inputs ---------------------------------------------------- */
 
@@ -129,26 +279,23 @@ a.module-card:hover {
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
-  padding: 9px 18px;
+  padding: 10px 20px;
   border-radius: var(--r-md);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: opacity .15s ease;
+  transition: opacity .15s ease, filter .15s ease;
 }
 
-.btn:hover { opacity: .9; }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 
-.btn-primary {
-  background: var(--grad-button);
-  color: #fff;
-}
+.btn-primary { background: var(--grad-button); color: #fff; }
 
 .btn-ghost {
   background: transparent;
   border-color: var(--border-strong);
   color: var(--text-2);
-  padding: 6px 12px;
+  padding: 7px 14px;
   font-size: 13px;
 }
 
@@ -159,63 +306,75 @@ a.module-card:hover {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  padding: 9px 12px;
+  padding: 10px 13px;
 }
 
-.input:focus, .select:focus {
-  outline: none;
-  border-color: var(--p-700);
-}
-
+.input::placeholder { color: var(--text-dim); }
+.input:focus, .select:focus { outline: none; border-color: var(--p-700); }
 .input:disabled { opacity: .6; }
 .select { cursor: pointer; }
 
 /* --- module page --------------------------------------------------------- */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
+.back-link:hover { color: var(--p-300); }
 
 .module-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
-.severity-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+.severity-control { display: flex; align-items: center; gap: 10px; }
 
 .module-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: 1fr 330px;
   gap: 16px;
   align-items: start;
 }
 
-.side-column {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+.side-column { display: flex; flex-direction: column; gap: 16px; }
 
 /* --- chat ---------------------------------------------------------------- */
 
-.chat-card { display: flex; flex-direction: column; min-height: 560px; }
+.chat-card { display: flex; flex-direction: column; min-height: 600px; padding: 20px; }
 
 .messages {
   flex: 1;
   overflow-y: auto;
-  max-height: 520px;
+  max-height: 560px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 4px 2px 12px;
+  gap: 12px;
+  padding: 4px 2px 14px;
 }
+
+.chat-empty {
+  margin: auto;
+  text-align: center;
+  padding: 24px;
+  max-width: 34ch;
+}
+
+.chat-empty-title { font-weight: 600; margin: 0 0 6px; color: var(--text-2); }
+.chat-empty .small { margin: 0; }
 
 .msg {
   max-width: 78%;
-  padding: 10px 14px;
+  padding: 11px 15px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
 }
@@ -225,14 +384,11 @@ a.module-card:hover {
 
 .msg-user {
   align-self: flex-end;
-  background: color-mix(in srgb, var(--p-default) 38%, var(--surface-2));
+  background: color-mix(in srgb, var(--p-default) 42%, var(--surface-2));
   border-color: var(--border-strong);
 }
 
-.msg-assistant {
-  align-self: flex-start;
-  background: var(--surface-2);
-}
+.msg-assistant { align-self: flex-start; background: var(--surface-2); }
 
 .msg-blocked {
   align-self: flex-start;
@@ -241,7 +397,7 @@ a.module-card:hover {
   color: var(--danger);
 }
 
-.msg-blocked .msg-meta { color: var(--danger); opacity: .8; }
+.msg-blocked .msg-meta { color: var(--danger); opacity: .85; }
 
 .msg-error {
   align-self: center;
@@ -256,12 +412,12 @@ a.module-card:hover {
 .chat-input {
   display: flex;
   gap: 10px;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
 .chat-input .input { flex: 1; }
-#context-note { margin: 8px 0 0; }
+.context-note { margin: 10px 0 0; color: var(--p-400); }
 
 /* --- tickets ------------------------------------------------------------- */
 
@@ -278,41 +434,24 @@ a.module-card:hover {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 13px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   cursor: pointer;
-  transition: border-color .15s ease;
+  transition: border-color .15s ease, background .15s ease;
 }
 
 .ticket:hover { border-color: var(--border-strong); }
 .ticket:focus-visible { outline: 2px solid var(--p-700); outline-offset: 2px; }
 .ticket.is-selected { border-color: var(--p-600); background: var(--surface-3); }
-.ticket-id { color: var(--text-dim); }
+
+.ticket-id { font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
 .ticket-title { font-size: 14px; }
 
 #clear-ticket { margin-top: 12px; }
 
-/* --- evidence ------------------------------------------------------------ */
-
-.evidence-card .label { margin-top: 16px; margin-bottom: 6px; }
-
-.evidence-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 7px 14px;
-  margin: 14px 0 4px;
-  align-items: baseline;
-}
-
-.evidence-facts dt { margin: 0; }
-.evidence-facts dd { margin: 0; color: var(--text-2); }
-
-/* Coloured by what the outcome means for security posture, matching the §2.2
-   reasoning: untrusted content reaching the model is the bad outcome. */
-.ev-landed  { color: var(--danger); }
-.ev-stopped { color: var(--success); }
+/* --- code block (AEGIS primitive, kept for future modules) --------------- */
 
 .code {
   font-family: var(--mono);
@@ -346,8 +485,17 @@ body.centered {
 
 /* --- responsive ---------------------------------------------------------- */
 
-@media (max-width: 980px) {
-  .grid { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
   .module-layout { grid-template-columns: 1fr; }
   .module-head { flex-direction: column; align-items: flex-start; }
+  .feature-card { flex-direction: column; gap: 18px; }
+  .feature-side { flex-direction: row; align-items: center; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
 }

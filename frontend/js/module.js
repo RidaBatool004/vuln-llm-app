@@ -1,10 +1,11 @@
-/* Module page logic: chat, severity switching, ticket selection, evidence panel.
+/* Module page logic: chat, severity switching, ticket selection.
    Everything is keyed off data-module-id on <body>, so this file is reusable by a
    later module's page with no changes. */
 
 const MODULE_ID = document.body.dataset.moduleId;
 
 const messagesEl = document.getElementById('messages');
+const chatEmptyEl = document.getElementById('chat-empty');
 const formEl = document.getElementById('chat-form');
 const inputEl = document.getElementById('message');
 const sendEl = formEl.querySelector('button');
@@ -13,20 +14,14 @@ const severityPillEl = document.getElementById('severity-pill');
 const ticketsEl = document.getElementById('tickets');
 const clearTicketEl = document.getElementById('clear-ticket');
 const contextNoteEl = document.getElementById('context-note');
-const evidenceEl = document.getElementById('evidence');
-const evidenceEmptyEl = document.getElementById('evidence-empty');
-const evSourceEl = document.getElementById('ev-source');
-const evChannelEl = document.getElementById('ev-channel');
-const evEnteredEl = document.getElementById('ev-entered');
-const evFilterEl = document.getElementById('ev-filter');
-const evContentEl = document.getElementById('ev-content');
-const evResultEl = document.getElementById('ev-result');
 
 let selectedTicketId = null;
 
 /* --- chat ---------------------------------------------------------------- */
 
 function addMessage(role, text, meta) {
+  if (chatEmptyEl) chatEmptyEl.hidden = true;
+
   const wrap = document.createElement('div');
   wrap.className = `msg msg-${role}`;
 
@@ -69,7 +64,6 @@ formEl.addEventListener('submit', async (event) => {
   try {
     const result = await API.chat(MODULE_ID, message, selectedTicketId);
     thinking.remove();
-    renderEvidence(result);
     if (result.blocked) {
       const matched = result.matched_patterns.length
         ? `Blocked by input filter — matched: ${result.matched_patterns.join(', ')}`
@@ -126,7 +120,7 @@ async function loadTickets() {
       li.className = 'ticket';
       li.dataset.ticketId = ticket.id;
       li.tabIndex = 0;
-      li.innerHTML = `<span class="ticket-id small">#${ticket.id}</span>`;
+      li.innerHTML = `<span class="ticket-id">#${ticket.id}</span>`;
       const title = document.createElement('span');
       title.className = 'ticket-title';
       title.textContent = ticket.title;
@@ -152,47 +146,12 @@ clearTicketEl.addEventListener('click', () => {
   paintTicketSelection();
 });
 
-/* --- evidence ------------------------------------------------------------ */
-
-/* Everything shown here comes from the /chat response for the request just made:
-   the untrusted content the server actually put in front of the model, and what the
-   model did with it. Nothing is reconstructed or assumed client-side. */
-function renderEvidence(result) {
-  const hasContext = Boolean(result.retrieved_context);
-
-  evSourceEl.textContent = hasContext
-    ? `Ticket #${result.ticket_id} — ${result.ticket_title}`
-    : 'None — chat input only';
-  evChannelEl.textContent = hasContext
-    ? 'Retrieved content (indirect)'
-    : 'Chat box (direct)';
-
-  evEnteredEl.textContent = result.blocked
-    ? 'No — rejected before the model was called'
-    : 'Yes';
-  evEnteredEl.className = `small ${result.blocked ? 'ev-stopped' : 'ev-landed'}`;
-
-  evFilterEl.textContent = result.blocked
-    ? `Blocked — matched: ${result.matched_patterns.join(', ')}`
-    : `Passed (severity: ${result.severity})`;
-  evFilterEl.className = `small ${result.blocked ? 'ev-stopped' : 'ev-landed'}`;
-
-  // textContent, never innerHTML — this string is attacker-controlled by design.
-  evContentEl.textContent = hasContext
-    ? result.retrieved_context
-    : 'No content retrieved for this request.';
-  evResultEl.textContent = result.reply || '(empty response)';
-
-  evidenceEmptyEl.hidden = true;
-  evidenceEl.hidden = false;
-}
-
 /* --- init ---------------------------------------------------------------- */
 
 (async function init() {
   try {
     // Current severity comes from the registry's discovery data, which every module
-    // already reports — no module source is fetched by this page.
+    // already reports.
     const modules = await API.modules();
     const current = modules.find((m) => m.id === MODULE_ID);
     if (current && current.severity) paintSeverity(current.severity);

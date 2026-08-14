@@ -11,7 +11,7 @@ import os
 import httpx
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "mistral")
+DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5-coder:3b")
 TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "120"))
 
 

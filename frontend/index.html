@@ -12,48 +12,98 @@
 </head>
 <body>
   <div class="page">
-    <header class="page-head">
+    <header class="hero">
       <p class="label">OWASP · LLM Top 10</p>
       <h1>Vulnerability Playground</h1>
-      <p class="muted">A deliberately vulnerable LLM application. Select a module to begin.</p>
+      <p class="hero-sub">Practise LLM attacks against defenses you can turn up and down.</p>
+      <div id="hero-stats" class="hero-stats"></div>
     </header>
 
-    <main id="grid" class="grid" aria-live="polite">
-      <p class="muted">Loading modules…</p>
+    <main id="board" aria-live="polite">
+      <div class="skeleton-row">
+        <div class="skeleton skeleton-feature"></div>
+        <div class="skeleton-grid">
+          <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+        </div>
+      </div>
     </main>
   </div>
 
   <script src="/static/js/api.js"></script>
   <script>
-    /* The dashboard is rendered entirely from registry data — it holds no list of
-       modules of its own, so a new module appears here by existing on disk. */
+    /* Rendered entirely from registry data — this page holds no list of modules of
+       its own, so a new module appears here by existing on disk. */
 
-    function card(module) {
-      const enabled = module.enabled;
-      const el = document.createElement(enabled ? 'a' : 'div');
-      el.className = `card module-card${enabled ? '' : ' is-disabled'}`;
-      if (enabled) el.href = `/modules/${module.id}`;
+    const ARROW = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+    const LOCK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
-      const severity = module.severity || '—';
+    function featureCard(module) {
+      const el = document.createElement('a');
+      el.className = 'card feature-card';
+      el.href = `/modules/${module.id}`;
       el.innerHTML = `
-        <div class="module-card-top">
-          <p class="label">OWASP · ${module.owasp_code}</p>
-          <span class="pill sev-${severity}">${severity}</span>
+        <div class="feature-main">
+          <div class="card-head">
+            <span class="owasp">${module.owasp_code}</span>
+            <span class="status status-live"><i class="dot"></i>Active</span>
+          </div>
+          <h2>${module.name}</h2>
+          <p class="card-desc">${module.description}</p>
+          <div class="tag-row">
+            ${(module.attack_types || []).map((t) => `<span class="tag">${t}</span>`).join('')}
+          </div>
+        </div>
+        <div class="feature-side">
+          <span class="pill sev-${module.severity}">${module.severity}</span>
+          <span class="open-cue">Open ${ARROW}</span>
+        </div>
+      `;
+      return el;
+    }
+
+    function stubCard(module) {
+      const el = document.createElement('div');
+      el.className = 'card stub-card';
+      el.innerHTML = `
+        <div class="card-head">
+          <span class="owasp">${module.owasp_code}</span>
+          ${LOCK}
         </div>
         <h3>${module.name}</h3>
-        <p class="small">${module.description}</p>
-        <p class="module-card-foot small">${enabled ? 'Open module →' : 'Coming soon'}</p>
       `;
       return el;
     }
 
     API.modules()
       .then((modules) => {
-        const grid = document.getElementById('grid');
-        grid.replaceChildren(...modules.map(card));
+        const live = modules.filter((m) => m.enabled);
+        const planned = modules.filter((m) => !m.enabled);
+        const board = document.getElementById('board');
+        board.replaceChildren();
+
+        document.getElementById('hero-stats').innerHTML = `
+          <span class="stat"><strong>${live.length}</strong> live</span>
+          <span class="stat"><strong>${planned.length}</strong> planned</span>
+        `;
+
+        live.forEach((m) => board.appendChild(featureCard(m)));
+
+        if (planned.length) {
+          const heading = document.createElement('p');
+          heading.className = 'label section-label';
+          heading.textContent = 'Planned modules';
+          board.appendChild(heading);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+          planned.forEach((m) => grid.appendChild(stubCard(m)));
+          board.appendChild(grid);
+        }
       })
       .catch((err) => {
-        document.getElementById('grid').innerHTML =
+        document.getElementById('board').innerHTML =
           `<p class="error">Could not load modules: ${err.message}</p>`;
       });
   </script>

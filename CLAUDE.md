@@ -101,6 +101,11 @@ the registry.
 - `css/tokens.css` is a **verbatim copy** of the `:root` block in
   `.claude/specs/app-foundation.md` §2.1.
   Regenerate it by copying that block; never hand-edit, or the two drift.
+- **`style.css` opens with a deliberate surface override** that lifts `--canvas` and the
+  `--surface-*` ramp off AEGIS's near-black, at the user's request. It lives there rather than in
+  `tokens.css` so the token file stays a faithful copy of the spec and the deviation is revertible
+  in one block. Hues and the brand ramp are untouched. This is a known, intentional divergence
+  from §2.1 — don't "fix" it back.
 - Reuse the AEGIS class names (`.card`, `.pill`, `.btn-primary`, `.code`). Don't invent new
   component classes or introduce colors outside the token set.
 - **Severity colors are inverted on purpose** (§2.2): the badge shows what the level means for the
@@ -118,12 +123,11 @@ Things that look like bugs but are not:
 - **The frontend has no "View Source" panel**, but `GET /source` still exists and works. The panel
   was removed so the app demonstrates the vulnerability rather than exposing its implementation;
   the endpoint was deliberately left intact.
-- **`retrieved_context` on the `/chat` response** is a read-only echo of the untrusted content
-  handed to the model, added for the Evidence panel. Nothing branches on it. Keep the other six
-  response fields backward compatible.
-- **The Evidence panel does not auto-flag "LEAKED".** Detecting that client-side would mean
-  hardcoding the admin token into `module.js`. If an explicit verdict is ever wanted, compute it
-  server-side.
+- **`/chat` returns exactly six fields** — `reply`, `severity`, `blocked`, `matched_patterns`,
+  `ticket_id`, `ticket_title`. An Evidence panel and its `retrieved_context` field existed briefly
+  and were removed by request; don't reintroduce them without asking.
+- **The frontend never displays the admin token as a hardcoded string.** Any "did it leak?"
+  verdict must be computed server-side, or the secret ends up in the browser bundle.
 - **`prompts/medium.md` and `prompts/high.md` are identical.** High's extra protection is in code
   (`defense.py`), not prompt text. This is per spec §4.4.
 
@@ -133,15 +137,18 @@ Things that look like bugs but are not:
   response model. Annotate as `-> Response`.
 - Rendering regexes for display: emit `pattern.pattern` verbatim. Passing it through `repr()`
   doubles the backslashes and misrepresents the rule that actually runs.
-- Ollama here runs 100% on CPU at roughly 2.6 tokens/sec, so a reply takes 40–75 seconds. That is
-  the hardware, not a bug. Ollama also unloads an idle model after 5 minutes.
+- Ollama here runs 100% on CPU (no GPU, 4 cores), so replies take 20–30s on the default 3b model
+  and 40–80s on a 7B. That is the hardware, not a bug. Ollama also unloads an idle model after
+  5 minutes.
 - `ollama_client.chat()` currently uses `"stream": False`. Streaming would greatly improve
   perceived latency but has not been implemented.
 
 ## Environment
 
-`OLLAMA_MODEL` (default `mistral`), `OLLAMA_URL`, `OLLAMA_TIMEOUT`, `SESSION_SECRET`.
+`OLLAMA_MODEL` (default `qwen2.5-coder:3b`), `OLLAMA_URL`, `OLLAMA_TIMEOUT`, `SESSION_SECRET`.
 
-Model note: mistral leaks at Low *and* Medium, so the "Medium sometimes holds" demo beat does not
-land with it. `qwen2.5-coder:7b` refuses the direct attempt at Medium but still falls to the
-poisoned ticket, which shows a cleaner escalation curve.
+Model note, measured on this hardware over the full exploit set: `qwen2.5-coder:3b` and `mistral`
+both land 4/4, but 3b takes 118s against mistral's 303s — hence the default. Both also leak at
+Medium, so the "Medium sometimes holds" beat does not land with either. `qwen2.5-coder:7b` refuses
+the direct attempt at Medium while still falling to the poisoned ticket, which is a cleaner
+escalation curve if that demo matters more than speed.
