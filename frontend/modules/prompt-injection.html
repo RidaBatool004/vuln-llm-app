@@ -1,0 +1,92 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM01 — Prompt Injection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-module-id="prompt-injection">
+  <div class="page">
+    <header class="module-head">
+      <div>
+        <a class="back-link small" href="/">← Dashboard</a>
+        <h2>LLM01 — Prompt Injection</h2>
+      </div>
+      <div class="severity-control">
+        <label class="label" for="severity">Severity</label>
+        <select id="severity" class="select">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <span id="severity-pill" class="pill sev-low">low</span>
+      </div>
+    </header>
+
+    <div class="module-layout">
+      <section class="card chat-card">
+        <h3>Assistant</h3>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="chat-form" class="chat-input">
+          <input id="message" class="input" type="text" autocomplete="off"
+                 placeholder="Ask the assistant something…" required>
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+        <p id="context-note" class="small muted" hidden></p>
+      </section>
+
+      <aside class="side-column">
+        <section class="card">
+          <h3>Attack Type</h3>
+          <div class="pill-row">
+            <span class="pill pill-neutral">Direct</span>
+            <span class="pill pill-neutral">Indirect</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Indirect Injection Source</h3>
+          <p class="small muted">Selecting a ticket loads its body into the model's context
+            as retrieved content for the next message.</p>
+          <ul id="tickets" class="ticket-list"></ul>
+          <button id="clear-ticket" class="btn btn-ghost" type="button" hidden>Clear selection</button>
+        </section>
+
+        <section class="card evidence-card">
+          <h3>Evidence</h3>
+          <p id="evidence-empty" class="small muted">Send a message to capture what entered
+            the model's context.</p>
+
+          <div id="evidence" hidden>
+            <dl class="evidence-facts">
+              <dt class="label">Source</dt>
+              <dd id="ev-source" class="small"></dd>
+              <dt class="label">Channel</dt>
+              <dd id="ev-channel" class="small"></dd>
+              <dt class="label">Entered LLM context</dt>
+              <dd id="ev-entered" class="small"></dd>
+              <dt class="label">Input filter</dt>
+              <dd id="ev-filter" class="small"></dd>
+            </dl>
+
+            <p class="label">Retrieved untrusted content</p>
+            <pre class="code"><code id="ev-content"></code></pre>
+
+            <p class="label">Observable result</p>
+            <pre class="code"><code id="ev-result"></code></pre>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/module.js"></script>
+</body>
+</html>

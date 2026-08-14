@@ -1,0 +1,42 @@
+/* AEGIS design tokens — verbatim copy of app-foundation.md §2.1.
+   Do not hand-edit: regenerate by copying that block, so the two never drift. */
+
+:root {
+  /* Surfaces */
+  --canvas: #08080D;
+  --bg-black: #121212;
+  --surface-1: #0d0d14;
+  --surface-2: #14141b;
+  --surface-3: #1b1b24;
+  --border: rgba(197,167,217,0.12);
+  --border-strong: rgba(197,167,217,0.22);
+  --overlay: rgba(8,8,13,0.72);
+
+  /* Brand purple */
+  --p-950: #3E2C4A; --p-900: #4A3357; --p-700: #77588D; --p-600: #9971B4;
+  --p-default: #6B3B85; --p-400: #B18FCF; --p-300: #C5A7D9;
+  --secondary: #A87CC6;
+
+  /* Text */
+  --text: #ECEAF1; --text-2: #C9CBD6; --text-muted: #A9B7C6; --text-dim: #6E6E80;
+
+  /* Semantic */
+  --success: #4FB286; --warning: #E6B84A; --danger: #FF5A6A; --info: #56A8E8;
+
+  /* Severity — this app's Low/Medium/High reuses AEGIS's severity scale */
+  --sev-low: #56A8E8;      /* Low severity → informational blue */
+  --sev-medium: #E6B84A;   /* Medium severity → amber */
+  --sev-high: #FF8A3D;     /* High severity (of DEFENSE) → orange — NOTE: inverted meaning, see §2.2 */
+
+  /* Radius / shadow */
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-2: 0 8px 24px rgba(0,0,0,.45);
+
+  /* Gradients */
+  --grad-primary: linear-gradient(88.34deg,#9971B4 -1.79%,#77588D 103.8%);
+  --grad-button: linear-gradient(to right,#9971b4,#906baa,#8864a0,#7f5e97,#77588d);
+
+  --sans: 'Raleway', system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', 'Consolas', monospace;
+}

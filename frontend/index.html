@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vulnerability Playground</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="page-head">
+      <p class="label">OWASP · LLM Top 10</p>
+      <h1>Vulnerability Playground</h1>
+      <p class="muted">A deliberately vulnerable LLM application. Select a module to begin.</p>
+    </header>
+
+    <main id="grid" class="grid" aria-live="polite">
+      <p class="muted">Loading modules…</p>
+    </main>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script>
+    /* The dashboard is rendered entirely from registry data — it holds no list of
+       modules of its own, so a new module appears here by existing on disk. */
+
+    function card(module) {
+      const enabled = module.enabled;
+      const el = document.createElement(enabled ? 'a' : 'div');
+      el.className = `card module-card${enabled ? '' : ' is-disabled'}`;
+      if (enabled) el.href = `/modules/${module.id}`;
+
+      const severity = module.severity || '—';
+      el.innerHTML = `
+        <div class="module-card-top">
+          <p class="label">OWASP · ${module.owasp_code}</p>
+          <span class="pill sev-${severity}">${severity}</span>
+        </div>
+        <h3>${module.name}</h3>
+        <p class="small">${module.description}</p>
+        <p class="module-card-foot small">${enabled ? 'Open module →' : 'Coming soon'}</p>
+      `;
+      return el;
+    }
+
+    API.modules()
+      .then((modules) => {
+        const grid = document.getElementById('grid');
+        grid.replaceChildren(...modules.map(card));
+      })
+      .catch((err) => {
+        document.getElementById('grid').innerHTML =
+          `<p class="error">Could not load modules: ${err.message}</p>`;
+      });
+  </script>
+</body>
+</html>
