@@ -14,7 +14,24 @@ from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.types import Scope
 
+
+class NoCacheStaticFiles(StaticFiles):
+    """Serve the frontend with caching disabled.
+
+    This is a live demo/dev target whose HTML, CSS and JS change often; a browser holding a
+    stale bundle silently breaks the UI (empty dropdowns, missing panels). Telling the browser
+    never to cache keeps what's on screen in step with what's on disk. Nothing here is
+    vulnerability-specific.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
+from app.core.llm import llm_router
 from app.core.registry import discover_modules, mount_active_routers, registry_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -26,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(registry_router)
+app.include_router(llm_router)
 mount_active_routers(app)
 
 
@@ -70,4 +88,4 @@ NOT_IMPLEMENTED_PAGE = """<!doctype html>
 </html>
 """
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=FRONTEND_DIR), name="static")
