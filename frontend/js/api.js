@@ -21,10 +21,6 @@ const API = {
     return request('/api/modules');
   },
 
-  tickets(moduleId) {
-    return request(`/api/modules/${moduleId}/tickets`);
-  },
-
   setSeverity(moduleId, level) {
     return request(`/api/modules/${moduleId}/severity`, {
       method: 'POST',
@@ -33,11 +29,67 @@ const API = {
     });
   },
 
-  chat(moduleId, message, ticketId) {
+  chat(moduleId, message, documentId) {
     return request(`/api/modules/${moduleId}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, ticket_id: ticketId ?? null }),
+      body: JSON.stringify({
+        message,
+        document_id: documentId ?? null,
+      }),
     });
+  },
+
+  /* --- provider / model (shared core endpoints, not module-specific) --- */
+
+  llm() {
+    return request('/api/llm');
+  },
+
+  setLlm(provider, model) {
+    return request('/api/llm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, model }),
+    });
+  },
+
+  setKey(provider, key) {
+    return request('/api/llm/key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, key }),
+    });
+  },
+
+  testLlm() {
+    return request('/api/llm/test', { method: 'POST' });
+  },
+
+  /* --- uploaded documents (indirect injection source) --- */
+
+  documents(moduleId) {
+    return request(`/api/modules/${moduleId}/documents`);
+  },
+
+  importSample(moduleId, name) {
+    return request(`/api/modules/${moduleId}/documents/sample`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  uploadDocument(moduleId, file) {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/api/modules/${moduleId}/documents`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteDocument(moduleId, id) {
+    return request(`/api/modules/${moduleId}/documents/${id}`, { method: 'DELETE' });
   },
 };

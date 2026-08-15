@@ -339,6 +339,12 @@ a { color: var(--p-400); }
 
 .severity-control { display: flex; align-items: center; gap: 10px; }
 
+.defense-summary {
+  margin: -8px 0 20px;
+  color: var(--text-muted);
+  max-width: 72ch;
+}
+
 .module-layout {
   display: grid;
   grid-template-columns: 1fr 330px;
@@ -419,37 +425,175 @@ a { color: var(--p-400); }
 .chat-input .input { flex: 1; }
 .context-note { margin: 10px 0 0; color: var(--p-400); }
 
-/* --- tickets ------------------------------------------------------------- */
+/* --- attack-in-play tiles ------------------------------------------------ */
 
-.ticket-list {
+.attack-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.attack-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 13px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.attack-ico { width: 20px; height: 20px; fill: none; stroke: var(--text-dim);
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.attack-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-2); }
+.attack-sub { font-size: 11.5px; color: var(--text-dim); line-height: 1.3; }
+
+/* a small dot in the corner, lit only on the active tile */
+.attack-dot {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--text-dim);
+  opacity: .35;
+  transition: opacity .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.attack-tile.active {
+  border-color: var(--p-600);
+  background: color-mix(in srgb, var(--p-default) 16%, var(--surface-2));
+  box-shadow: 0 0 0 1px var(--p-700) inset;
+}
+.attack-tile.active .attack-ico { stroke: var(--p-300); }
+.attack-tile.active .attack-name { color: var(--text); }
+.attack-tile.active .attack-dot {
+  background: var(--p-300);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-400) 30%, transparent);
+}
+
+/* --- side-panel rhythm --------------------------------------------------- */
+
+/* Panels that stack controls: gap between direct children so nothing touches. The
+   heading and lead paragraph tighten up so they don't read as double-spaced. */
+.card.stack { display: flex; flex-direction: column; gap: 14px; }
+.card.stack > h3,
+.card.stack > .card-head { margin: 0; }
+.card.stack > .card-head + .small,
+.card.stack > h3 + .small { margin-top: -6px; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field .small { margin: 2px 0 0; }
+
+/* --- model / provider panel --------------------------------------------- */
+
+.select.block, .btn.block { display: block; width: 100%; }
+
+/* .status / .status-live are defined with the dashboard feature card above; only the
+   warning state is new here. */
+.status-warn { color: var(--warning); }
+
+.key-input { display: flex; gap: 8px; }
+.key-input .input { flex: 1; min-width: 0; }
+.key-input .btn { flex: none; }
+
+#test-result { margin: 0; }
+/* Success reads in the brand violet (same family as the Send button) so it stands out
+   from the muted grey key note below it. Errors keep .error (red). */
+.test-ok { color: var(--p-300); font-weight: 600; }
+
+/* --- documents: add control + file chips (ChatGPT/Claude style) ---------- */
+
+.upload-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 15px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.add-btn:hover { border-color: var(--p-600); color: var(--text); background: var(--surface-2); }
+.add-btn .icon { width: 15px; height: 15px; }
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--p-400);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link-btn:hover { color: var(--p-300); }
+.link-btn:disabled { opacity: .5; cursor: default; text-decoration: none; }
+
+#upload-note { margin: 0; }
+
+.doc-list {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+.doc-list:empty { display: none; }
 
-.ticket {
+.doc-item {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  padding: 11px 13px;
+  padding: 9px 11px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   cursor: pointer;
   transition: border-color .15s ease, background .15s ease;
 }
+.doc-item:hover { border-color: var(--border-strong); }
+.doc-item:focus-visible { outline: 2px solid var(--p-700); outline-offset: 2px; }
+.doc-item.is-selected { border-color: var(--p-600); background: var(--surface-3); }
 
-.ticket:hover { border-color: var(--border-strong); }
-.ticket:focus-visible { outline: 2px solid var(--p-700); outline-offset: 2px; }
-.ticket.is-selected { border-color: var(--p-600); background: var(--surface-3); }
+.doc-item .file-ico { width: 16px; height: 16px; color: var(--text-dim); flex: none; }
+.doc-item.is-selected .file-ico { color: var(--p-400); }
 
-.ticket-id { font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
-.ticket-title { font-size: 14px; }
+.doc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-size { font-family: var(--mono); font-size: 11px; color: var(--text-dim); flex: none; }
 
-#clear-ticket { margin-top: 12px; }
+.doc-del {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  line-height: 1;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease, border-color .12s ease;
+}
+.doc-item:hover .doc-del,
+.doc-item.is-selected .doc-del,
+.doc-del:focus-visible { opacity: 1; }
+.doc-del:hover { color: var(--danger); border-color: var(--danger); }
 
 /* --- code block (AEGIS primitive, kept for future modules) --------------- */
 
