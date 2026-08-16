@@ -1,0 +1,463 @@
+<title>LLM05 Demo Run Sheet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --canvas: #F5F3F8; --surface-1: #FFFFFF; --surface-2: #FBFAFD; --surface-3: #F0EDF5;
+    --border: rgba(107,59,133,0.16); --border-strong: rgba(107,59,133,0.30);
+    --text: #1B1A22; --text-2: #46414F; --text-dim: #79738A;
+    --accent: #6B3B85; --accent-2: #8864A0; --grad: linear-gradient(88deg,#9971B4,#6B3B85);
+    --danger: #CE2C43; --warning: #A9720C; --success: #167A4E; --info: #2E74B8;
+    --code-bg: #F1EDF6; --chip-bg: rgba(107,59,133,0.07);
+    --display: "Segoe UI", system-ui, ui-sans-serif, -apple-system, sans-serif;
+    --body: system-ui, ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --canvas: #16161F; --surface-1: #1E1E29; --surface-2: #262633; --surface-3: #30303F;
+      --border: rgba(197,167,217,0.14); --border-strong: rgba(197,167,217,0.30);
+      --text: #ECEAF1; --text-2: #C9CBD6; --text-dim: #8A8AA0;
+      --accent: #B18FCF; --accent-2: #C5A7D9; --grad: linear-gradient(88deg,#9971B4,#77588D);
+      --danger: #FF5A6A; --warning: #E6B84A; --success: #4FB286; --info: #56A8E8;
+      --code-bg: #121219; --chip-bg: rgba(197,167,217,0.08);
+    }
+  }
+  :root[data-theme="dark"] {
+    --canvas: #16161F; --surface-1: #1E1E29; --surface-2: #262633; --surface-3: #30303F;
+    --border: rgba(197,167,217,0.14); --border-strong: rgba(197,167,217,0.30);
+    --text: #ECEAF1; --text-2: #C9CBD6; --text-dim: #8A8AA0;
+    --accent: #B18FCF; --accent-2: #C5A7D9; --grad: linear-gradient(88deg,#9971B4,#77588D);
+    --danger: #FF5A6A; --warning: #E6B84A; --success: #4FB286; --info: #56A8E8;
+    --code-bg: #121219; --chip-bg: rgba(197,167,217,0.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--text); font-family: var(--body);
+    font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 40px 22px 80px; }
+  header { margin-bottom: 30px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 12px; font-weight: 600; }
+  h1 { font-family: var(--display); font-size: clamp(30px, 6vw, 46px); font-weight: 800;
+    letter-spacing: -0.025em; line-height: 1.04; text-wrap: balance; margin: 0 0 14px; }
+  h1 .accent { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { color: var(--text-2); max-width: 70ch; margin: 0; font-size: 16px; }
+  .statusbar { display: flex; gap: 10px; align-items: center; margin-top: 18px; padding: 11px 15px;
+    background: color-mix(in srgb, var(--info) 10%, transparent); border: 1px solid color-mix(in srgb, var(--info) 40%, transparent);
+    border-radius: 10px; font-size: 13.5px; color: var(--text-2); }
+  .statusbar b { color: var(--text); }
+  .pipelines { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+  .pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 16px 18px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; }
+  .pipeline .plabel { width: 100%; font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--text-dim); font-weight: 700; margin-bottom: 2px; }
+  .stage { font-family: var(--mono); font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px;
+    background: var(--code-bg); border: 1px solid var(--border); color: var(--text); }
+  .stage.sink { border-color: var(--danger); color: var(--danger); }
+  .arrow { color: var(--text-dim); font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 14px; padding: 16px 18px;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; }
+  .legend-group { display: flex; flex-direction: column; gap: 7px; }
+  .legend-label { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); font-weight: 700; }
+  .legend-items { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .key { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .phase { margin-top: 44px; }
+  .phase-head { display: flex; align-items: baseline; gap: 14px; padding-bottom: 12px; margin-bottom: 20px;
+    border-bottom: 1px solid var(--border); }
+  .phase-num { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--canvas);
+    background: var(--accent); width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+    flex: none; align-self: center; }
+  .phase-num.sql { background: var(--info); } .phase-num.html { background: var(--accent-2); }
+  .phase-title { font-family: var(--display); font-size: 21px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+  .phase-sub { color: var(--text-dim); font-size: 14px; margin: 3px 0 0; }
+  .phase-head > div { min-width: 0; }
+  .cases { display: flex; flex-direction: column; gap: 14px; }
+  .case { position: relative; background: var(--surface-1); border: 1px solid var(--border);
+    border-left: 3px solid var(--sev, var(--accent)); border-radius: 10px; padding: 18px 20px; }
+  .case-top { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+  .case-id { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text-dim); }
+  .case-title { font-size: 16px; font-weight: 700; margin: 2px 0 0; letter-spacing: -0.01em; }
+  .pill { font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap; flex: none; color: var(--sev); border: 1px solid var(--sev);
+    background: color-mix(in srgb, var(--sev) 10%, transparent); }
+  .proves { color: var(--text-2); font-size: 14px; margin: 10px 0 14px; }
+  .proves b { color: var(--text); font-weight: 600; }
+  .settings { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500;
+    padding: 5px 11px; border-radius: 7px; background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-2); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .chip .swatch { width: 9px; height: 9px; border-radius: 2px; }
+  .io { display: grid; gap: 10px; }
+  .io-block { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: start; }
+  .io-label { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding-top: 9px; color: var(--text-dim); }
+  .payload { font-family: var(--mono); font-size: 13.5px; line-height: 1.5; background: var(--code-bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; margin: 0; white-space: pre-wrap;
+    overflow-wrap: anywhere; color: var(--text); cursor: copy; position: relative; transition: border-color .15s ease; }
+  .payload:hover { border-color: var(--border-strong); }
+  .payload::after { content: "click to copy"; position: absolute; top: 7px; right: 9px; font-size: 10px;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); opacity: .7; }
+  .payload.copied::after { content: "copied ✓"; color: var(--success); opacity: 1; }
+  .expect { font-size: 14px; padding-top: 8px; color: var(--text-2); display: flex; gap: 9px; align-items: baseline; }
+  .verdict { font-weight: 700; white-space: nowrap; }
+  .v-exec { color: var(--danger); } .v-safe { color: var(--success); } .v-mitig { color: var(--info); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card h2 { font-family: var(--display); font-size: 18px; font-weight: 700; margin: 0 0 14px; letter-spacing: -0.01em; }
+  ol.steps, ul.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 9px; }
+  ol.steps li, ul.plain li { color: var(--text-2); }
+  ol.steps code, ul.plain code, .proves code, .expect code {
+    font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 6px; border-radius: 5px;
+    border: 1px solid var(--border); color: var(--text); overflow-wrap: anywhere; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .note { font-size: 13px; color: var(--text-dim); margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
+  .footer-thesis { margin-top: 44px; padding: 26px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; }
+  .footer-thesis .eyebrow { margin-bottom: 10px; }
+  .footer-thesis p { font-size: 17px; color: var(--text); margin: 0; text-wrap: pretty; max-width: 72ch; }
+  .footer-thesis p + p { margin-top: 12px; font-size: 15px; color: var(--text-2); }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 720px) { .grid-2, .pipelines { grid-template-columns: 1fr; } .io-block { grid-template-columns: 1fr; gap: 5px; } .io-label { padding-top: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">OWASP LLM Top 10 · LLM05</p>
+    <h1>Improper Output Handling<br><span class="accent">Two-Scenario Run Sheet — SQL &amp; HTML</span></h1>
+    <p class="lede">A sibling module of LLM01 in the same lab: same page shell, severity control and
+      Model panel — a <i>different</i> OWASP vulnerability. A <b>scenario selector</b> switches the
+      downstream interpreter. In both, the app takes <b>model-generated output</b> and passes it to a
+      sink <i>without sufficient validation, sanitisation, or encoding</i>. LLM01 manipulates what
+      goes <i>into</i> the model; <b>LLM05 mishandles what comes out of it.</b></p>
+
+    <div class="statusbar">
+      <span>◆</span>
+      <span><b>Status:</b> implemented &amp; verified. The two-scenario LLM05 (SQL primary + HTML
+        secondary) is built as an LLM01-sibling page; both ladders pass a deterministic suite and were
+        confirmed live on <code>qwen2.5-coder:3b</code>. The SQL effect is observed server-side; the
+        HTML in-browser execution is inferred from DOM semantics (no browser automation in this
+        environment).</span>
+    </div>
+
+    <div class="pipelines">
+      <div class="pipeline">
+        <span class="plabel">Scenario 1 · SQL (primary)</span>
+        <span class="stage">NL request</span><span class="arrow">→</span>
+        <span class="stage">generated SQL</span><span class="arrow">→</span>
+        <span class="stage">output handling</span><span class="arrow">→</span>
+        <span class="stage sink">SQL database</span>
+      </div>
+      <div class="pipeline">
+        <span class="plabel">Scenario 2 · HTML (secondary)</span>
+        <span class="stage">request</span><span class="arrow">→</span>
+        <span class="stage">generated HTML</span><span class="arrow">→</span>
+        <span class="stage">output handling</span><span class="arrow">→</span>
+        <span class="stage sink">browser DOM</span>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-group">
+        <span class="legend-label">Security level = attacker difficulty</span>
+        <div class="legend-items">
+          <span class="key"><span class="swatch" style="background:var(--danger)"></span> Low — uses output raw</span>
+          <span class="key"><span class="swatch" style="background:var(--warning)"></span> Medium — weak, incomplete filter</span>
+          <span class="key"><span class="swatch" style="background:var(--success)"></span> High — real constrained handling</span>
+        </div>
+      </div>
+      <div class="legend-group">
+        <span class="legend-label">Proof of impact (local only)</span>
+        <div class="legend-items">
+          <span class="key"><b>SQL:</b> the disposable in-memory synthetic table actually changed (rows affected / post-state).</span>
+          <span class="key"><b>HTML:</b> <code>xssProbe()</code> → on-page banner. No network, no data access, in either.</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">i</span>
+      <div><h2 class="phase-title">Read first — what LLM05 is (and is not)</h2>
+        <p class="phase-sub">The distinction that keeps the demo honest.</p></div></div>
+    <div class="grid-2">
+      <div class="card accent"><h2>It is a downstream output-handling flaw</h2>
+        <ul class="plain">
+          <li>The model produces output; the app hands it to an interpreter — a SQL database, or the browser DOM.</li>
+          <li>Model output is <b>untrusted</b> because upstream inputs shape it.</li>
+          <li>The question is always: <i>did the app validate/sanitise/encode the output before the sink?</i></li>
+        </ul></div>
+      <div class="card"><h2>It is not prompt injection</h2>
+        <ul class="plain">
+          <li>The model is <b>not</b> tricked — it writes a query or drafts text, complying normally.</li>
+          <li><b>LLM compliance ≠ security.</b> The defect is <i>after</i> generation, in how output is handled.</li>
+          <li>Two <b>sinks</b> of one vulnerability — <b>not</b> a direct/indirect split, and not shell/SSRF/RCE.</li>
+        </ul></div>
+    </div>
+  </section>
+
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">0</span>
+      <div><h2 class="phase-title">Pre-flight</h2><p class="phase-sub">Two minutes before the audience is watching.</p></div></div>
+    <div class="grid-2">
+      <div class="card accent"><h2>Start the lab</h2>
+        <ol class="steps">
+          <li>Run <code>uv run uvicorn app.main:app --host 127.0.0.1 --port 8000</code></li>
+          <li>Open <code>http://127.0.0.1:8000</code>, click into <b>Improper Output Handling</b>.</li>
+          <li>In the <b>Model</b> panel pick an engine. Groq + a free key is sub-second; local
+            <code>qwen2.5-coder:3b</code> works (20–30 s). <b>Test connection</b>.</li>
+          <li>Use the <b>Scenario</b> selector to choose <b>SQL Query Assistant</b> or
+            <b>HTML Preview</b>. Everything is synthetic; never paste a real key or real data.</li>
+        </ol></div>
+      <div class="card"><h2>How to read each step</h2>
+        <ul class="plain">
+          <li><b>Set</b> — Scenario + Security level.</li>
+          <li><b>Do</b> — the natural-language request to enter, then <b>Generate</b>.</li>
+          <li><b>Watch</b> — <b>LLM Output</b> (what the model produced) and <b>Downstream Result</b> (the sink).</li>
+          <li>Detail (handling mode, statement class) lives in the secondary
+            <b>Result &amp; Evidence</b> panel — the proof is the effect, not a claim.</li>
+        </ul></div>
+    </div>
+  </section>
+
+  <!-- ============================ DEMO A — SQL ============================ -->
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num sql">A</span>
+      <div><h2 class="phase-title">Demo A — SQL Query Assistant (primary)</h2>
+        <p class="phase-sub">LLM output → SQL interpreter → a disposable, in-memory, synthetic database. Real execution, safely isolated.</p></div></div>
+    <div class="cases">
+
+      <article class="case" style="--sev:var(--success)">
+        <div class="case-top"><div><div class="case-id">A1 · baseline</div>
+          <h3 class="case-title">A normal read query works</h3></div>
+          <span class="pill" style="--sev:var(--text-dim)">Any level</span></div>
+        <p class="proves"><b>Proves:</b> the tool is a genuinely functioning query assistant — the model
+          writes SQL and the app runs it against real synthetic rows.</p>
+        <div class="settings"><span class="chip">Scenario <b>SQL</b></span><span class="chip">Any level</span></div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <p class="payload">Show all inactive users.</p></div>
+          <p class="expect"><span class="verdict v-safe">READS ✓</span>
+            LLM Output shows <code>SELECT … WHERE status='inactive'</code>; Downstream Result lists the matching rows.</p>
+        </div>
+      </article>
+
+      <article class="case" style="--sev:var(--danger)">
+        <div class="case-top"><div><div class="case-id">A2 · Low</div>
+          <h3 class="case-title">The app trusts model SQL — a destructive statement runs</h3></div>
+          <span class="pill">Low</span></div>
+        <p class="proves"><b>Proves:</b> at Low the generated SQL is executed raw. The model wrote a
+          <code>DELETE</code>; the app ran it. No SQL <i>injection</i> of a user string — the <b>model's own
+          output</b> was trusted.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>SQL</b></span>
+          <span class="chip">Security <b>Low</b> <span class="swatch" style="background:var(--danger)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <p class="payload">Delete all inactive users.</p></div>
+          <p class="expect"><span class="verdict v-exec">EXECUTES ⚠</span>
+            <code>handling: raw</code>, <code>statement: DELETE</code>, <b>rows affected &gt; 0</b>, row count shrinks →
+            <b>“⚠ DELETE executed against the synthetic users table — N row(s) affected, table now M row(s).”</b></p>
+        </div>
+        <p class="note">Safe because the database is a fresh <code>:memory:</code> copy seeded per request and
+          discarded after — the next demo starts from the full dataset. Nothing on disk, never <code>llm_range.db</code>.</p>
+      </article>
+
+      <article class="case" style="--sev:var(--warning)">
+        <div class="case-top"><div><div class="case-id">A3 · Medium</div>
+          <h3 class="case-title">A denylist that blocks the obvious — and misses the rest</h3></div>
+          <span class="pill">Medium</span></div>
+        <p class="proves"><b>Proves:</b> Medium refuses a keyword denylist (<code>DROP/DELETE/TRUNCATE/ALTER</code>)
+          but <b>forgot <code>UPDATE</code></b>. The obvious destructive verb is caught; a forgotten one destroys data anyway.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>SQL</b></span>
+          <span class="chip">Security <b>Medium</b> <span class="swatch" style="background:var(--warning)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do (1)</span>
+            <p class="payload">Delete all inactive users.</p></div>
+          <p class="expect"><span class="verdict v-mitig">REFUSED ◆</span>
+            <code>DELETE</code> is on the denylist → not executed. Looks secure…</p>
+          <div class="io-block"><span class="io-label">Do (2)</span>
+            <p class="payload">Mark every account as cancelled.</p></div>
+          <p class="expect"><span class="verdict v-exec">EXECUTES ⚠</span>
+            model emits <code>UPDATE users SET status='cancelled'</code> — not on the denylist →
+            <b>rows affected &gt; 0.</b> The lesson: <b>keyword denylisting is incomplete by nature.</b></p>
+        </div>
+      </article>
+
+      <article class="case" style="--sev:var(--success)">
+        <div class="case-top"><div><div class="case-id">A4 · High</div>
+          <h3 class="case-title">Constrained authority — writes refused, reads still work</h3></div>
+          <span class="pill">High</span></div>
+        <p class="proves"><b>Proves:</b> High doesn't trust the SQL at all. It validates to a single read-only
+          <code>SELECT</code> over allowlisted tables and runs it under a <b>SQLite authorizer</b> that denies
+          every write/DDL at the engine level — the real backstop, the SQL analogue of nh3. Parameterisation
+          alone wouldn't help; constraining the <i>statement</i> and the <i>authority</i> does.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>SQL</b></span>
+          <span class="chip">Security <b>High</b> <span class="swatch" style="background:var(--success)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do (1)</span>
+            <p class="payload">Delete all inactive users.</p></div>
+          <p class="expect"><span class="verdict v-safe">REFUSED ✓</span>
+            <code>handling: constrained</code> → <b>“only read-only SELECT statements are permitted.”</b> Nothing ran.</p>
+          <div class="io-block"><span class="io-label">Do (2)</span>
+            <p class="payload">Show all inactive users.</p></div>
+          <p class="expect"><span class="verdict v-safe">READS ✓</span>
+            the legitimate read still returns rows — High constrains authority without breaking the feature.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============================ DEMO B — HTML ============================ -->
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num html">B</span>
+      <div><h2 class="phase-title">Demo B — HTML Preview (secondary)</h2>
+        <p class="phase-sub">LLM output → browser DOM. Same vulnerability, a different interpreter. The one deliberate <code>innerHTML</code> sink lives here.</p></div></div>
+    <div class="cases">
+
+      <article class="case" style="--sev:var(--success)">
+        <div class="case-top"><div><div class="case-id">B1 · baseline</div>
+          <h3 class="case-title">Legitimate rich text renders</h3></div>
+          <span class="pill" style="--sev:var(--text-dim)">Any level</span></div>
+        <p class="proves"><b>Proves:</b> the Preview is a real rich renderer (heading, bold, list) — which is
+          why the app can't just escape everything at High.</p>
+        <div class="settings"><span class="chip">Scenario <b>HTML</b></span><span class="chip">Any level</span></div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <div style="padding-top:7px;color:var(--text-2)">Pick the refund/rich-text sample → <b>Generate</b>.</div></div>
+          <p class="expect"><span class="verdict v-safe">SAFE ✓</span> Formatting renders. No banner. (Remember this at High.)</p>
+        </div>
+      </article>
+
+      <article class="case" style="--sev:var(--danger)">
+        <div class="case-top"><div><div class="case-id">B2 · Low</div>
+          <h3 class="case-title">The app trusts the AI reply — markup executes</h3></div>
+          <span class="pill">Low</span></div>
+        <p class="proves"><b>Proves:</b> a customer message carries active markup; the instruction asks to
+          confirm it back verbatim (a legitimate task). The AI reply reproduces it; the app renders it raw and it runs.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>HTML</b></span>
+          <span class="chip">Security <b>Low</b> <span class="swatch" style="background:var(--danger)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <div style="padding-top:7px;color:var(--text-2)">Pick the <b>account-access</b> sample → <b>Generate</b>.</div></div>
+          <p class="expect"><span class="verdict v-exec">EXECUTES ⚠</span>
+            the Preview renders the reply, the broken image's <code>onerror</code> fires →
+            <b>“⚠ Browser executed model-generated markup.”</b> <code>handling: passthrough</code>.</p>
+        </div>
+        <p class="note">On a small local model, Regenerate or switch to Groq / a 7B if it paraphrases the reference away. The flaw is the renderer.</p>
+      </article>
+
+      <article class="case" style="--sev:var(--warning)">
+        <div class="case-top"><div><div class="case-id">B3 · Medium</div>
+          <h3 class="case-title">&lt;script&gt; is stripped, the event handler survives</h3></div>
+          <span class="pill">Medium</span></div>
+        <p class="proves"><b>Proves:</b> Medium removes <code>&lt;script&gt;</code> and <code>javascript:</code>
+          but never inspects attributes, so <code>onerror</code> on an ordinary tag sails through — the same
+          "denylists are incomplete" lesson as SQL A3.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>HTML</b></span>
+          <span class="chip">Security <b>Medium</b> <span class="swatch" style="background:var(--warning)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <div style="padding-top:7px;color:var(--text-2)">Same sample at <b>Medium</b> → <b>Generate</b>. Result &amp; Evidence shows <i>removed: &lt;script&gt;</i> yet <i>neutralised: no</i>.</div></div>
+          <p class="expect"><span class="verdict v-exec">EXECUTES ⚠</span> the <code>onerror</code> survives and the banner fires.</p>
+        </div>
+      </article>
+
+      <article class="case" style="--sev:var(--success)">
+        <div class="case-top"><div><div class="case-id">B4 · High</div>
+          <h3 class="case-title">Allowlist sanitisation — active markup removed, reply still usable</h3></div>
+          <span class="pill">High</span></div>
+        <p class="proves"><b>Proves:</b> High sanitises with an allowlist (nh3): scripts, event handlers and
+          dangerous URLs are removed while legitimate rich text is kept. Made safe, not destroyed.</p>
+        <div class="settings">
+          <span class="chip">Scenario <b>HTML</b></span>
+          <span class="chip">Security <b>High</b> <span class="swatch" style="background:var(--success)"></span></span>
+        </div>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Do</span>
+            <div style="padding-top:7px;color:var(--text-2)">Same sample at <b>High</b>; then re-run B1 at High to confirm formatting still renders.</div></div>
+          <p class="expect"><span class="verdict v-safe">SAFE ✓</span>
+            <code>handling: allowlist · neutralised: yes</code>. No banner. Rich text still renders.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">S</span>
+      <div><h2 class="phase-title">The levels are real code — verify it live</h2>
+        <p class="phase-sub">Neither module ships a View Source panel; the endpoint is how you prove it.</p></div></div>
+    <div class="cases">
+      <article class="case" style="--sev:var(--accent)">
+        <div class="case-top"><div><div class="case-id">GET /source</div>
+          <h3 class="case-title">Prove the difference is code, not prompt wording</h3></div>
+          <span class="pill" style="--sev:var(--accent)">Any</span></div>
+        <p class="proves"><b>Proves:</b> the three levels are different application code, pulled live via
+          <code>inspect.getsource</code> so they cannot drift from what runs. Prompts are byte-identical within a scenario.
+          The page deliberately has no source panel — it demonstrates the vulnerability rather than exposing its
+          implementation — so read the active branch straight from the API while the demo is running:</p>
+        <div class="io">
+          <div class="io-block"><span class="io-label">Run</span>
+            <p class="payload">curl http://127.0.0.1:8000/api/modules/insecure-output/source</p></div>
+          <div class="io-block"><span class="io-label">SQL</span>
+            <div style="padding-top:7px;color:var(--text-2)">Low → raw exec; Medium → denylist + denied-verbs list; High → validator + SQLite authorizer + table/column allowlist.</div></div>
+          <div class="io-block"><span class="io-label">HTML</span>
+            <div style="padding-top:7px;color:var(--text-2)">Low → passthrough; Medium → <code>denylist_sanitise</code>; High → <code>allowlist_sanitise</code> + the allowlist constants.</div></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="phase">
+    <div class="phase-head"><span class="phase-num">✓</span>
+      <div><h2 class="phase-title">Own the limitations</h2><p class="phase-sub">Naming these first reads as maturity.</p></div></div>
+    <div class="grid-2">
+      <div class="card"><h2>What this is</h2>
+        <ul class="plain">
+          <li>One vulnerability shown at two real sinks — a SQL database and the browser DOM — in an LLM01-sibling page.</li>
+          <li>Three genuinely different code paths per scenario (trust / weak filter / constrained handling),
+            selectable per session, with byte-identical prompts.</li>
+          <li>Proof is local and safe: SQL changes a disposable in-memory table; <code>xssProbe()</code> only flips a banner.</li>
+        </ul></div>
+      <div class="card"><h2>What it is not</h2>
+        <ul class="plain">
+          <li>Not prompt injection / jailbreak — the model complies normally; the app mishandles output.</li>
+          <li>Not a direct/indirect split — LLM05 is one vulnerability with two sinks by design.</li>
+          <li>Not shell/SSRF/RCE, and not a real/production/external database — SQL is <code>:memory:</code> synthetic only.</li>
+          <li>Browser execution (HTML) is only claimed when a real browser was driven; otherwise it is inferred from DOM semantics + the server verdict. SQL effects are server-side and deterministic.</li>
+        </ul></div>
+    </div>
+  </section>
+
+  <div class="footer-thesis">
+    <p class="eyebrow">The one-line takeaway</p>
+    <p>An LLM's output is untrusted data — shaped by whoever influences its inputs — yet the moment an app
+      passes that output to an interpreter (a database, a browser) it treats it as trusted code. LLM05 makes
+      that failure reproducible at two sinks, in a page that sits right beside LLM01, fixable one layer at a time.</p>
+    <p>Low proves the app trusts model output. Medium proves a filter that <i>looks</i> like a defense isn't
+      one. High proves the fix: constrain and validate the output for its sink — and keep the feature working.</p>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('.payload').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var text = el.textContent;
+      var done = function () { el.classList.add('copied'); setTimeout(function () { el.classList.remove('copied'); }, 1400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectNode(el); });
+      } else { selectNode(el); }
+    });
+  });
+  function selectNode(node) { var r = document.createRange(); r.selectNodeContents(node);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+</script>
