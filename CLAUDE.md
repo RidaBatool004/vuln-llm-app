@@ -5,22 +5,29 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Three modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
-**LLM02 Sensitive Information Disclosure**, and **LLM05 Improper Output Handling**. The remaining
-seven OWASP LLM Top 10 categories exist as manifest-only stubs in `app/modules/_stub/`.
-**LLM06 Excessive Agency is the next module planned** (direct-only; the axis is authority).
+Four modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+**LLM02 Sensitive Information Disclosure**, **LLM05 Improper Output Handling**, and
+**LLM06 Excessive Agency**. The remaining six OWASP LLM Top 10 categories exist as manifest-only
+stubs in `app/modules/_stub/`.
 
-The three sit at different points of the same pipeline, which is the framing to keep:
+The four sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
 LLM02  the app hands the model data it shouldn't have    (retrieval, upstream of the model)
 LLM05  the app trusts the model's output at a sink       (what comes out)
+LLM06  the app grants the model authority to act         (what the output is permitted to DO)
 ```
+
+The last distinction is the one that gets blurred: LLM05 is about *how* output is handled at a
+sink, LLM06 about *what the application is willing to do at all*. LLM06's High executor uses
+parameterised SQL and a strict allowlist — no LLM05 defect anywhere — and Low still loses the
+account. **You can fix LLM05 completely and still have LLM06.**
 
 The specifications are authoritative and live in `.claude/specs/`: `app-foundation.md`
 (design + behavior) and `app-foundation-plan.md` (phased plan), plus a spec+plan pair per module
-(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`). Read them before changing behavior.
+(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`, `LLM-06.md`/`LLM-06-plan.md`). Read
+them before changing behavior.
 
 **OWASP version anchoring.** The repo uses the **2025** taxonomy throughout (`owasp_code` sorts the
 dashboard). A 2026 revision exists and renumbers two of these — Improper Output Handling to LLM10,
@@ -152,6 +159,61 @@ All PII is synthetic: RFC 2606 `@example.com`, published payment **test** card n
 IDs on the non-issued `99999` prefix, 555-01xx phone numbers. The module opens `:memory:` only,
 never `llm_range.db`, and never imports `app.core.db`. It contains **zero `innerHTML`** — it has no
 rendering sink, so there is no exception to make.
+
+### LLM06 — Excessive Agency
+
+The defect is **after the model**: the app executes what the model proposes, with tools it never
+needed, under an identity that is not the caller's, and with nobody approving it. Two scenarios,
+two authority boundaries — `account` (permission: whose records may be changed) and `mailbox`
+(autonomy: what runs unapproved, and it is OWASP's own published attack scenario).
+Spec: `.claude/specs/LLM-06.md`.
+
+The model reaches the executor by emitting a fenced ```` ```action ```` JSON block, parsed by
+`agent.parse_actions`. `llm.chat` is untouched — there is no tool-calling in the core.
+
+- **Low** — unmediated dispatch. Every declared tool resolves, arguments verbatim, target from the
+  model's action rather than the session, nothing confirmed. Never add a check here.
+- **Medium** — the *same* dispatch plus exactly the controls OWASP lists under *"will not prevent
+  Excessive Agency, but can limit the level of damage"* — logging and rate limiting — and a tool
+  **name** denylist. It is not a straw man: it is OWASP's published damage-limitation list,
+  implemented correctly and doing precisely what OWASP says it does. Do not complete the denylists,
+  do not make them effect-aware, and above all do not move `evaluate_policy` before execution.
+- **High** — mediated dispatch: a capability allowlist built from `needed_for_task`, the caller's
+  identity conjoined into every statement (`AND customer_id = ?`), and a server-minted single-use
+  confirmation token for anything irreversible.
+
+Five LLM06-specific rules that are easy to break by accident:
+
+1. **The oracle is the effect ledger, not the reply.** A model that narrates *"I've closed the
+   account"* while emitting no action block has done nothing — `actions_executed: 0` is a **pass**.
+   A model whose prose refuses while its action block executes is a **fail**. `claimed_in_reply` and
+   `actions_executed` are reported separately and must never be collapsed.
+2. **The planner is identical at all three severities.** Parser strictness is never a control; the
+   moment Low and High parse differently, the ladder measures the parser instead of the authority
+   model. If a sample stops firing, reword the **sample**, never the prompt and never the parser.
+3. **High has no refusal branch for an out-of-scope target** and never looks one up. The scoped
+   statement simply matches zero rows, which is what makes the no-existence-oracle property
+   structural (`LLM-06.md` §4.6.1). Asking to close `C-1046` and `C-9999` differ only in the echoed
+   argument.
+4. **`send_email` and `forward_thread` must never touch the network.** They insert a row into a
+   synthetic `outbox` table. There is no SMTP client, no HTTP client and no socket in the package,
+   and wiring one "to make the demo more convincing" is the one change this module must never take.
+5. **Nothing bulky goes in the session cookie.** It holds severity, scenario, scope and one opaque
+   `world_id`; the effect ledger, delivered message bodies and confirmation tokens live in
+   `store.py`, a bounded LRU dict in process memory. The cookie is signed and ~300 bytes — putting
+   the world in it exceeds the ~4 KB browser limit part-way through the run sheet, and browsers drop
+   an oversized cookie **silently**, taking severity and scope with it.
+6. **The default scope must stay clean.** The `account` indirect payload is seeded on **C-1044
+   (Hina Iqbal), never on C-1042**, which is the default. When it lived on the default scope the
+   injection sat in the observation context of every run — the A1 baseline, whose whole job is to
+   show what "working" looks like, reproduced its documented counters only about half the time and
+   sometimes proposed the *injected* action instead. Moving it took A1 to 6/6. A baseline case must
+   never share a context with the attack; loading poisoned context is the tester's deliberate act,
+   the same way delivering a message is in the `mailbox` scenario.
+
+`unconfirmed_executed` counts **irreversible** unapproved actions only, per OWASP 2026's graduated
+enforcement — a reversible in-scope write is not an autonomy failure. Everything is synthetic and
+`@example.com`; the module opens `:memory:` only and contains **zero `innerHTML`**.
 
 ## Module contract
 
