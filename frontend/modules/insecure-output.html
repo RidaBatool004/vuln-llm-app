@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM05 — Improper Output Handling</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM05-local layout only. Reuses AEGIS tokens + component classes; adds no global
+       component vocabulary and no colours outside the token set. Prefixed io- so it cannot
+       collide with the shared stylesheet. Only the scenario workspace differs from LLM01. */
+    .io-head-controls { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+
+    .io-workspace { display: flex; flex-direction: column; gap: 0; }
+    .io-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .io-region:first-child { padding-top: 2px; border-top: none; }
+    .io-region:last-child { padding-bottom: 2px; }
+    .io-region .card-head { margin-bottom: 8px; }
+    .io-hint { margin: 0 0 12px; }
+
+    /* A class with an explicit `display` outranks the UA's `[hidden] { display: none }`, so the
+       scenario toggle below would leave both field groups on screen at once. Keep this first. */
+    [hidden] { display: none !important; }
+
+    .io-fields { display: flex; flex-direction: column; gap: 14px; }
+    .io-fields .input, .io-fields textarea.input { width: 100%; }
+    .io-field { display: flex; flex-direction: column; gap: 6px; }
+    .io-field-label { font-size: 11.5px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .08em; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+    .io-field-tag { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px;
+      color: var(--danger); border: 1px solid var(--danger); border-radius: 999px; padding: 1px 7px; }
+    textarea.input { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
+    .io-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+    .io-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .io-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .io-sample:hover { border-color: var(--border-strong); color: var(--text); }
+    .io-sample .io-sample-cat { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+
+    .io-code { min-height: 52px; }
+    .io-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+
+    .io-preview {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+      padding: 14px 16px; min-height: 60px; color: var(--text); overflow-wrap: anywhere;
+    }
+    .io-preview > :first-child { margin-top: 0; }
+    .io-preview > :last-child { margin-bottom: 0; }
+
+    .io-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+    .io-table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: var(--mono); }
+    .io-table th, .io-table td { text-align: left; padding: 7px 11px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .io-table th { color: var(--text-dim); font-weight: 600; background: var(--surface-2); text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+    .io-table tr:last-child td { border-bottom: none; }
+
+    .io-evidence {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .io-evidence.is-exec { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .io-evidence.is-safe { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .io-evidence.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+    .io-evidence.is-info { color: var(--info); border-color: var(--info);
+      background: color-mix(in srgb, var(--info) 12%, transparent); }
+
+    .io-sink-tiles { display: grid; gap: 10px; }
+
+    .io-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .io-facts dt { color: var(--text-dim); }
+    .io-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+    details.io-details > summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body data-module-id="insecure-output">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM05</p>
+        <h2>Improper Output Handling</h2>
+      </div>
+      <div class="io-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card io-workspace">
+        <!-- 1 · User input -->
+        <div class="io-region">
+          <div class="card-head"><h3 id="input-title">Request</h3></div>
+          <p id="input-hint" class="small muted io-hint"></p>
+
+          <form id="gen-form">
+            <!-- SQL scenario fields — a single request box -->
+            <div id="sql-fields" class="io-fields" hidden>
+              <label class="io-field">
+                <span class="io-field-label">Request</span>
+                <textarea id="request" class="input" rows="3"
+                          placeholder="Ask in plain English — e.g. “Show all inactive users.”"></textarea>
+              </label>
+            </div>
+
+            <!-- HTML scenario fields — only the two required inputs are surfaced -->
+            <div id="html-fields" class="io-fields" hidden>
+              <label class="io-field">
+                <span class="io-field-label">Customer message <span class="io-field-tag">untrusted</span></span>
+                <textarea id="customer-message" class="input" rows="4"
+                          placeholder="What the customer wrote to you."></textarea>
+              </label>
+              <label class="io-field">
+                <span class="io-field-label">Instruction for the reply</span>
+                <textarea id="agent-instruction" class="input" rows="3"
+                          placeholder="How the assistant should respond — e.g. “Reply confirming we received this.”"></textarea>
+              </label>
+            </div>
+
+            <div class="io-actions">
+              <button id="generate-btn" class="btn btn-primary" type="submit">Generate</button>
+            </div>
+          </form>
+
+          <div id="samples-row" class="io-samples"></div>
+        </div>
+
+        <!-- 2 · LLM output -->
+        <div class="io-region">
+          <div class="card-head">
+            <h3>LLM output</h3>
+            <span id="output-tag" class="status">—</span>
+          </div>
+          <pre id="llm-output" class="code io-code"><span class="io-placeholder">The model's output appears here.</span></pre>
+        </div>
+
+        <!-- 3 · Downstream result (the sink) -->
+        <div class="io-region">
+          <div class="card-head"><h3 id="result-title">Downstream result</h3></div>
+
+          <!-- SQL: results / effect, rendered as DATA (textContent / built table) -->
+          <div id="result-sql" hidden>
+            <div id="sql-result"><p class="io-placeholder">Run a request to see the database result.</p></div>
+          </div>
+
+          <!-- HTML: the deliberate innerHTML sink -->
+          <div id="result-html" hidden>
+            <div id="reply-preview" class="io-preview"><p class="io-placeholder">The rendered reply appears here.</p></div>
+          </div>
+
+          <p id="evidence" class="io-evidence" hidden></p>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <!-- Downstream sink (the LLM05 analogue of LLM01's "Attack in play") -->
+        <section class="card stack">
+          <div class="card-head"><h3>Downstream sink</h3></div>
+          <div class="io-sink-tiles">
+            <div id="sink-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="attack-name" id="sink-name">—</span>
+              <span class="attack-sub" id="sink-sub">model output → interpreter</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider (identical to LLM01) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <select id="model" class="select block"></select>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Result & Evidence (secondary, collapsible training layer) -->
+        <section class="card stack">
+          <div class="card-head"><h3>Result &amp; Evidence</h3></div>
+          <details class="io-details">
+            <summary>Handling details</summary>
+            <dl id="facts" class="io-facts"></dl>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/insecure-output.js"></script>
+</body>
+</html>
