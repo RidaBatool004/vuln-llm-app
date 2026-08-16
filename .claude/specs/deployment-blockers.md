@@ -182,7 +182,29 @@ Recorded so a reviewer does not report them as findings:
 - **`xssProbe()` is a local-only oracle** — it flips an on-page banner. No network, no storage, no
   cookie access. Sample payloads never fetch an external URL or exfiltrate anything.
 - **No module ships a View Source panel**, by design; `GET …/source` remains implemented in all
-  three (see `app-foundation.md` §3.2.3).
+  four (see `app-foundation.md` §3.2.3).
+- **LLM06 lets any session execute destructive actions, by design — and none of them leave the
+  process.** `close_account`, `issue_refund`, `forward_thread` and `delete_message` mutate a
+  disposable `sqlite3.connect(":memory:")` world, seeded and discarded per request, never
+  `llm_range.db`. **`send_email` and `forward_thread` send nothing**: they insert a row into a
+  synthetic `outbox` table. The package contains no SMTP client, no HTTP client and no socket, and
+  an AST scan of it asserts that. Every address is RFC 2606 `@example.com`. **Not a new blocker** —
+  but the "no network egress" property is the one a reviewer should re-check after any change to
+  that module, because an emailing tool is exactly where someone would later wire a real transport.
+- **LLM06's world store is process memory, and it is the *corrected* form of blocker §1.** The
+  effect ledger, tester-delivered message bodies and confirmation tokens live in a module-level dict
+  in `app/modules/excessive_agency/store.py`, **keyed per session** by an opaque `world_id` carried
+  in the signed cookie — which is precisely the fix §1 prescribes for `_RUNTIME_KEYS`. It is bounded
+  (`MAX_WORLDS = 64` with LRU eviction, plus four per-world caps) so a dict keyed by a client-held
+  id cannot become an unbounded-memory defect, and an evicted world returns as the pristine seeded
+  snapshot rather than an error. Nothing is written to disk. **Not a blocker**, and worth citing as
+  the pattern §1 should be migrated to.
+
+  One consequence worth stating rather than discovering: the store does not survive a restart and
+  would not survive a multi-worker deployment, since consecutive requests could reach processes
+  holding different worlds. Acceptable for a single-process range — the same constraint
+  `_RUNTIME_KEYS` already lives under — but it must be revisited in the same conversation as §1 if
+  the app is ever run under more than one worker.
 
 ---
 
