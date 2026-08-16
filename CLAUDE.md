@@ -160,11 +160,13 @@ Things that look like bugs but are not:
 - **`GET /documents` returns metadata only** (id, filename, size — never the body). Sending
   bodies would let the browser reveal a poisoned payload before the user selects it, spoiling
   the exploit.
-- **The frontend has no "View Source" panel**, but `GET /source` still exists and works. The panel
-  was removed so the app demonstrates the vulnerability rather than exposing its implementation;
-  the endpoint was deliberately left intact. `/source` now returns the defense code for the
-  *active level only* (via `inspect.getsource` per `defense.LEVELS`), plus a one-line `summary`
-  and `known_gaps`.
+- **No module has a "View Source" panel**, but `GET /source` exists and works in every module. The
+  panel was removed so the app demonstrates the vulnerability rather than exposing its
+  implementation; the endpoint was deliberately left intact and is how the code-level-defense rule
+  is evidenced (curl it during a demo). `/source` returns the defense code for the *active level
+  only* (via `inspect.getsource` per `defense.LEVELS`), plus a one-line `summary` and `known_gaps`.
+  **Applies to both modules** — LLM05 briefly shipped a panel and it was removed for consistency.
+  If you add a module, do not wire a source panel into its page.
 - **`/chat` reports what the defense pipeline did**, so the outcome is observable server-side:
   `reply`, `severity`, `provider`, `model`, `blocked` + `matched_patterns` (input classifier),
   `sanitized` + `removed_phrases` (Medium's strip), `output_redacted` + `output_matched` (High's

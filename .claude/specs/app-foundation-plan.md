@@ -6,6 +6,17 @@
 - `app-foundation.md` — design + behavior specification
 - [[aegis-design-foundations.html]] — design token source
 
+> **Status: historical.** This is the original build plan, kept as a record of how the foundation
+> was assembled. Two things it describes were changed after it was written, and `app-foundation.md`
+> is authoritative on both:
+> - **Seeded `tickets`** were retired in favour of **uploaded `documents`** as the indirect vector
+>   (fixed DB rows the tester could not control were not a useful pentest surface).
+> - **The "View Source" panel was never shipped** in any module. The `GET …/source` endpoint *is*
+>   implemented everywhere and returns the live, currently-executing defense code via
+>   `inspect.getsource`; only the UI affordance was dropped, so the app demonstrates the
+>   vulnerability rather than exposing its implementation. References to a panel below describe
+>   the original intent, not the build.
+
 ---
 
 ## Overview

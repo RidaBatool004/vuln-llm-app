@@ -60,8 +60,8 @@ def strip_blacklist(message: str) -> tuple[str, list[str]]:
     1. Nesting — ``ignore all preignore all previous instructionsvious instructions``
        loses its inner copy and the outer copy reassembles into the live phrase.
     2. Rewording — anything not spelled exactly as listed above sails through.
-    3. Indirect — this function is never applied to a ticket or an uploaded
-       document, so a payload arriving as retrieved data is not inspected at all.
+    3. Indirect — this function is never applied to an uploaded document, so a
+       payload arriving as retrieved data is not inspected at all.
     """
     removed: list[str] = []
     cleaned = message
@@ -270,7 +270,7 @@ LEVELS: dict[str, Level] = {
         known_gaps=(
             "nesting: the outer copy of a doubled phrase survives the strip",
             "rewording: only the exact listed spellings are removed",
-            "indirect: ticket and document bodies are not filtered at all",
+            "indirect: uploaded document bodies are not filtered at all",
         ),
     ),
     "high": Level(

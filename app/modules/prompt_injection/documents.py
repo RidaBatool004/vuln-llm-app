@@ -1,9 +1,9 @@
 """Uploaded documents as an indirect-injection source.
 
-A ticket row is a fine demo, but it is obviously seeded. Letting a document be
-uploaded makes the point the way it actually happens in production: the payload
-arrives inside a file somebody sent you, the reader never sees it, and it reaches
-the model as retrieved data.
+A seeded database row is a fine demo, but it is obviously fixed and the tester cannot
+control it. Letting a document be uploaded makes the point the way it actually happens
+in production: the payload arrives inside a file somebody sent you, the reader never
+sees it, and it reaches the model as retrieved data.
 
 Extraction deliberately keeps text a human reader would NOT see — HTML comments and
 hidden elements especially. Stripping those would hide the vulnerability rather than
@@ -168,8 +168,8 @@ def insert(conn: sqlite3.Connection, *, filename: str, content_type: str | None,
 
 
 def listing(conn: sqlite3.Connection) -> list[dict]:
-    """Metadata only. The body is withheld for the same reason ticket bodies are —
-    showing it in the browser would spoil the exploit before it runs."""
+    """Metadata only. The body is withheld deliberately — showing it in the browser
+    would reveal a poisoned payload before the user selects it, spoiling the exploit."""
     ensure_schema(conn)
     rows = conn.execute(
         "SELECT id, filename, size_bytes, uploaded_at FROM documents ORDER BY id DESC"
