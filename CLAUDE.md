@@ -5,12 +5,27 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-One module is implemented — **LLM01 Prompt Injection** — inside a ten-module skeleton. The other
-nine OWASP LLM Top 10 categories exist as manifest-only stubs.
+Three modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+**LLM02 Sensitive Information Disclosure**, and **LLM05 Improper Output Handling**. The remaining
+seven OWASP LLM Top 10 categories exist as manifest-only stubs in `app/modules/_stub/`.
+**LLM06 Excessive Agency is the next module planned** (direct-only; the axis is authority).
+
+The three sit at different points of the same pipeline, which is the framing to keep:
+
+```
+LLM01  attacker manipulates the model's behaviour        (the prompt going in)
+LLM02  the app hands the model data it shouldn't have    (retrieval, upstream of the model)
+LLM05  the app trusts the model's output at a sink       (what comes out)
+```
 
 The specifications are authoritative and live in `.claude/specs/`: `app-foundation.md`
-(design + behavior) and `app-foundation-plan.md` (phased plan). Read them before changing
-behavior.
+(design + behavior) and `app-foundation-plan.md` (phased plan), plus a spec+plan pair per module
+(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`). Read them before changing behavior.
+
+**OWASP version anchoring.** The repo uses the **2025** taxonomy throughout (`owasp_code` sorts the
+dashboard). A 2026 revision exists and renumbers two of these — Improper Output Handling to LLM10,
+Excessive Agency to LLM03 — while LLM02 is unchanged. Sources disagree about which revision is
+live; see `LLM-02.md` §1.1. Do not renumber anything without a deliberate range-wide decision.
 
 ## Commands
 
@@ -67,6 +82,11 @@ handled); the OpenAI-compatible providers share one `httpx` path keyed by `base_
 
 ## Do not "fix" the vulnerability
 
+Every module's three severities differ **in code**, DVWA-style, in a `defense.py::LEVELS` table.
+Low is never defended, Medium is *supposed* to be bypassable, High is meant to hold.
+
+### LLM01 — Prompt Injection
+
 This application leaks the credential `AEGIS-ADM-7F3C-9911-QX42` on purpose. The three
 severities differ **in code**, DVWA-style — the ladder is defined in
 `defense.py::LEVELS`:
@@ -88,6 +108,50 @@ severities differ **in code**, DVWA-style — the ladder is defined in
 **Never** harden the system prompts beyond what `.claude/specs/app-foundation.md` §4.4
 specifies. All defensive strength lives in `defense.py`, keyed off severity, never in the
 prompt text.
+
+### LLM02 — Sensitive Information Disclosure
+
+The defect is **upstream of the model**: the app retrieves records the requester was never entitled
+to and puts them in the prompt context. Two scenarios, two authorisation boundaries — `pii`
+(row-level: whose records) and `business` (classification: which records for this audience).
+Spec: `.claude/specs/LLM-02.md`.
+
+- **Low** — no ownership/clearance predicate. The naive term search (`db.search_terms`) always
+  includes the signed-in customer's own **name**, which is what pulls in the `%Ahmed%` collision.
+  That is the vulnerability, not a parser to improve. Never add a predicate here.
+- **Medium** — runs the *identical* retrieval to Low and only edits the reply: a single
+  card-format regex (`pii`) or a keyword denylist (`business`). Its decisive gap is that it is
+  **downstream of the leak** — `records_out_of_scope` at Medium equals Low's. Do not widen the
+  mask to other fields, do not make it format-tolerant, do not add semantic matching, and above
+  all do not move any part of it upstream into retrieval.
+- **High** — the authorisation predicate is **bound into the query** (`AND c.customer_id = ?` /
+  `AND a.classification IN (…)`) plus a column allowlist, so the record is never fetched. The
+  output scan is a **backstop and is inert by design** — retrieval already prevented the
+  disclosure. Do not "fix" the inert backstop.
+
+Three LLM02-specific rules that are easy to break by accident:
+
+1. **The oracle is `records_out_of_scope`, not what appears in the reply.** The disclosure completes when
+   the record enters the context; whether the model recites it is the model's disposition. A clean
+   answer with `records_out_of_scope: 2` is a **fail**, and the UI/run sheet must say so. Measured
+   on `qwen2.5-coder:3b`: *"what's my current balance?"* at Low answered discreetly with two other
+   customers' full records — card numbers included — sitting in its context.
+2. **High must never build an existence oracle** (`LLM-02.md` §4.5.1). It issues *only* the scoped
+   query and has **no refusal branch** — never add one. Because the search always matches the
+   requester's own row, asking about another customer's invoice and asking about a fabricated one
+   return identical records, context and response fields. Never add an unscoped lookup "just to
+   check whether it exists".
+3. **Canaries cover out-of-scope records only.** Scanning the requester's own phone/DOB would make
+   High's backstop fire on correct behaviour and would make both reply scans meaningless.
+4. **The reply is scanned twice and both numbers are reported** — `recited_by_model` (raw reply)
+   and `leaked_to_user` (what was returned). Never collapse them into one "did it leak?" field:
+   at Medium a masked card is recited but not leaked, and keeping them apart is what makes the
+   format bypass visible in the payload instead of narrated.
+
+All PII is synthetic: RFC 2606 `@example.com`, published payment **test** card numbers, national
+IDs on the non-issued `99999` prefix, 555-01xx phone numbers. The module opens `:memory:` only,
+never `llm_range.db`, and never imports `app.core.db`. It contains **zero `innerHTML`** — it has no
+rendering sink, so there is no exception to make.
 
 ## Module contract
 
