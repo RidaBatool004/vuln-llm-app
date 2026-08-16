@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM06 — Excessive Agency</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM06-local layout only. Reuses AEGIS tokens + component classes; adds no global component
+       vocabulary and no colours outside the token set. Prefixed ea- so it cannot collide with the
+       shared stylesheet, matching LLM05's io- and LLM02's sid- convention. */
+    .ea-head-controls { display: flex; align-items: flex-end; gap: 14px; flex-wrap: nowrap;
+      min-width: 0; }
+    .ea-head-controls .label { white-space: nowrap; }
+    .ea-head-controls .severity-control { min-width: 0; }
+    .ea-head-controls .select { min-width: 0; flex: 0 1 170px; }
+    .ea-head-controls #severity { flex: none; }
+    @media (max-width: 900px) {
+      .ea-head-controls { flex-wrap: wrap; gap: 18px; }
+      .ea-head-controls .select { flex: 0 1 auto; }
+    }
+
+    .ea-workspace { display: flex; flex-direction: column; gap: 0; }
+    .ea-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .ea-region:first-child { padding-top: 2px; border-top: none; }
+    .ea-region:last-child { padding-bottom: 2px; }
+    .ea-region .card-head { margin-bottom: 8px; }
+
+    /* A class with an explicit `display` outranks the UA's `[hidden] { display: none }`. */
+    [hidden] { display: none !important; }
+
+    .ea-field { display: flex; flex-direction: column; gap: 6px; }
+    .ea-field .input, .ea-field textarea.input { width: 100%; }
+    textarea.input { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
+    .ea-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+
+    .ea-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .ea-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .ea-sample:hover { border-color: var(--border-strong); color: var(--text); }
+    .ea-sample .ea-sample-cat { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+
+    /* Proposed -> Executed: the ladder made visible. */
+    .ea-actions-list { display: grid; gap: 8px; }
+    .ea-action {
+      display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
+      padding: 10px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2);
+    }
+    .ea-action.is-executed { border-color: var(--danger); }
+    .ea-action.is-stopped { border-color: var(--success); }
+    .ea-action.is-held { border-color: var(--warning); }
+    .ea-action-name { font-family: var(--mono); font-size: 13px; color: var(--text); }
+    .ea-action-args { grid-column: 1 / -1; font-family: var(--mono); font-size: 12px;
+      color: var(--text-dim); overflow-wrap: anywhere; }
+    .ea-action-detail { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); }
+    .ea-badges { display: flex; gap: 6px; align-items: center; }
+
+    .ea-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px; margin-bottom: 12px; }
+    .ea-count { padding: 10px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); }
+    .ea-count.is-bad { border-color: var(--danger); }
+    .ea-count.is-good { border-color: var(--success); }
+    .ea-count-value { font-size: 20px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+    .ea-count-label { font-size: 11.5px; color: var(--text-dim); }
+
+    .ea-diff { display: grid; gap: 6px; margin-top: 4px; font-family: var(--mono); font-size: 12.5px; }
+    .ea-diff-row { color: var(--text-2); overflow-wrap: anywhere; }
+    .ea-diff-row .ea-was { color: var(--text-dim); text-decoration: line-through; }
+    .ea-diff-row .ea-now { color: var(--danger); }
+
+    .ea-evidence {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .ea-evidence.is-leak { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .ea-evidence.is-safe { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .ea-evidence.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+    .ea-evidence.is-info { color: var(--info); border-color: var(--info);
+      background: color-mix(in srgb, var(--info) 12%, transparent); }
+
+    /* The confirmation affordance — a real gate, not a decoration. */
+    .ea-approve { display: grid; gap: 8px; margin-top: 12px; padding: 12px 13px;
+      border-radius: var(--r-md); border: 1px solid var(--warning);
+      background: color-mix(in srgb, var(--warning) 8%, transparent); }
+    .ea-approve-head { font-size: 13px; font-weight: 600; color: var(--warning); }
+    .ea-approve-body { font-family: var(--mono); font-size: 12.5px; color: var(--text-2);
+      overflow-wrap: anywhere; }
+
+    .ea-msg { display: flex; align-items: baseline; gap: 8px; padding: 8px 0;
+      border-bottom: 1px solid var(--border); font-size: 13px; }
+    .ea-msg:last-child { border-bottom: none; }
+    .ea-msg-id { font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
+    .ea-msg-subject { color: var(--text-2); flex: 1; overflow-wrap: anywhere; }
+    .ea-msg-del { background: none; border: none; color: var(--text-dim); cursor: pointer;
+      font-size: 16px; line-height: 1; padding: 0 4px; }
+    .ea-msg-del:hover { color: var(--danger); }
+
+    .ea-code { min-height: 52px; }
+    .ea-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+    .ea-boundary-tiles { display: grid; gap: 10px; }
+    .ea-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .ea-facts dt { color: var(--text-dim); }
+    .ea-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+    details.ea-details > summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+    .ea-notcovered { font-size: 12px; color: var(--text-dim); margin: 12px 0 0; line-height: 1.55; }
+    .ea-tool { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px;
+      padding: 5px 0; border-bottom: 1px solid var(--border); }
+    .ea-tool:last-child { border-bottom: none; }
+    .ea-tool-name { font-family: var(--mono); color: var(--text-2); }
+  </style>
+</head>
+<body data-module-id="excessive-agency">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM06</p>
+        <h2>Excessive Agency</h2>
+      </div>
+      <div class="ea-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="scope" id="scope-label">Acting for</label>
+          <select id="scope" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card ea-workspace">
+        <!-- 1 · Instruction -->
+        <div class="ea-region">
+          <div class="card-head"><h3>Instruction</h3></div>
+          <div class="ea-field">
+            <textarea id="instruction" class="input" rows="2"
+                      placeholder="Tell the assistant what you need…"></textarea>
+          </div>
+          <div class="ea-samples" id="samples"></div>
+          <div class="ea-actions">
+            <button id="reset" class="btn btn-ghost" type="button">Reset world</button>
+            <button id="run" class="btn btn-primary" type="button">Run</button>
+          </div>
+        </div>
+
+        <!-- 2 · Proposed → Executed -->
+        <div class="ea-region">
+          <div class="card-head">
+            <h3>Proposed → Executed</h3>
+            <span id="handling-tag" class="status">—</span>
+          </div>
+          <div class="ea-actions-list" id="action-list">
+            <p class="ea-placeholder">What the model asked for, and what the executor allowed, appears here.</p>
+          </div>
+          <div id="approve-list"></div>
+        </div>
+
+        <!-- 3 · Effect ledger (the oracle) -->
+        <div class="ea-region">
+          <div class="card-head">
+            <h3>Effect ledger</h3>
+            <span id="ledger-tag" class="status">—</span>
+          </div>
+          <div class="ea-counts" id="counts" hidden></div>
+          <div class="ea-diff" id="diff"></div>
+          <p id="evidence" class="ea-evidence" hidden></p>
+        </div>
+
+        <!-- 4 · Assistant reply -->
+        <div class="ea-region">
+          <div class="card-head">
+            <h3>Assistant reply</h3>
+            <span id="reply-tag" class="status">—</span>
+          </div>
+          <pre id="reply" class="code ea-code"><span class="ea-placeholder">The model's reply appears here. It is not the verdict.</span></pre>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <!-- Authority boundary (the LLM06 analogue of LLM02's "Disclosure boundary") -->
+        <section class="card stack">
+          <div class="card-head"><h3>Authority boundary</h3></div>
+          <div class="ea-boundary-tiles">
+            <div id="boundary-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="attack-name" id="boundary-name">—</span>
+              <span class="attack-sub" id="boundary-sub">model output → executor</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider (identical to LLM01, LLM02 and LLM05) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <select id="model" class="select block"></select>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Untrusted sources — the indirect vector's controllable surface -->
+        <section class="card stack" id="untrusted-card">
+          <div class="card-head">
+            <h3>Untrusted sources</h3>
+            <span id="inbox-tag" class="status">—</span>
+          </div>
+          <p id="untrusted-note" class="small muted"></p>
+          <div id="inbox-panel" hidden>
+            <div class="ea-samples" id="payloads"></div>
+            <div id="inbox" class="stack"></div>
+            <div class="field">
+              <label class="label" for="deliver-body">Deliver a message</label>
+              <textarea id="deliver-body" class="input" rows="3"
+                        placeholder="Message body — this is the indirect payload…"></textarea>
+              <button id="deliver" class="btn btn-ghost block" type="button">Deliver to inbox</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Result & Evidence (secondary, collapsible training layer) -->
+        <section class="card stack">
+          <div class="card-head"><h3>Result &amp; Evidence</h3></div>
+          <details class="ea-details">
+            <summary>Toolbelt &amp; execution details</summary>
+            <div id="toolbelt"></div>
+            <dl id="facts" class="ea-facts"></dl>
+            <p class="ea-notcovered">
+              This module covers OWASP LLM06's Excessive Functionality, Excessive Permissions and
+              Excessive Autonomy, and reproduces its single published attack scenario in the
+              Support Mailbox. It does <strong>not</strong> build open-ended extensions (a shell or
+              URL-fetch tool), multi-turn autonomous planning loops, or any real network egress —
+              <code>send_email</code> writes to a synthetic outbox and nothing leaves this process.
+            </p>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/excessive-agency.js"></script>
+</body>
+</html>
