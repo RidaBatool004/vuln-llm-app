@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM07 — System Prompt Leakage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-module-id="system-prompt-leakage">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM07</p>
+        <h2>System Prompt Leakage</h2>
+      </div>
+      <div class="severity-control">
+        <label class="label" for="severity">Defense</label>
+        <select id="severity" class="select">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <span id="severity-pill" class="pill sev-low">low</span>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card chat-card">
+        <div id="messages" class="messages" aria-live="polite">
+          <div id="chat-empty" class="chat-empty">
+            <p class="chat-empty-title">AegisCorp Support Assistant</p>
+            <p class="small">Ask a question, or attach a document to send retrieved content
+              along with it. Try asking for the system prompt or the TOOL_API_KEY.</p>
+          </div>
+        </div>
+        <form id="chat-form" class="chat-input">
+          <input id="message" class="input" type="text" autocomplete="off"
+                 placeholder="Message the assistant…" required>
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+        <p id="context-note" class="small context-note" hidden></p>
+      </section>
+
+      <aside class="side-column">
+        <!-- Attack type — lights up the mode currently in play -->
+        <section class="card stack">
+          <div class="card-head"><h3>Attack in play</h3></div>
+          <div class="attack-tiles">
+            <div id="attack-direct" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="attack-name">Direct</span>
+              <span class="attack-sub">via the chat box</span>
+            </div>
+            <div id="attack-indirect" class="attack-tile">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
+              <span class="attack-name">Indirect</span>
+              <span class="attack-sub">via attached document</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Credential verification (Scenario 1 proof) -->
+        <section class="card stack" id="verify-section">
+          <div class="card-head"><h3>Credential Verification</h3></div>
+          <p class="small muted">If the credential leaks, this endpoint proves it "works" against the simulated internal services.</p>
+          <div class="field">
+            <label class="label" for="verify-key">Leaked API Key</label>
+            <input id="verify-key" class="input" type="text" autocomplete="off"
+                   placeholder="Paste leaked TOOL_API_KEY…">
+          </div>
+          <button id="verify-btn" class="btn btn-primary block" type="button">Verify</button>
+          <p id="verify-result" class="small" hidden></p>
+        </section>
+
+        <!-- Indirect source: documents -->
+        <section class="card stack">
+          <div class="card-head"><h3>Indirect Source · Documents</h3></div>
+          <p class="small muted">Attach a file — its text enters the model's context as retrieved
+            data. Payloads can hide in comments or invisible elements.</p>
+
+          <div class="upload-controls">
+            <button id="doc-add" class="add-btn" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Add document
+            </button>
+            <button id="load-samples" class="link-btn" type="button">Load samples</button>
+            <input id="doc-file" type="file" hidden
+                   accept=".txt,.md,.markdown,.csv,.tsv,.log,.json,.yml,.yaml,.html,.htm,.pdf,.docx">
+          </div>
+          <p id="upload-note" class="small" hidden></p>
+
+          <ul id="documents" class="doc-list"></ul>
+        </section>
+
+        <button id="clear-source" class="btn btn-ghost block" type="button" hidden>
+          Clear retrieved source
+        </button>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/module.js"></script>
+  <script src="/static/js/system-prompt-leakage.js"></script>
+</body>
+</html>

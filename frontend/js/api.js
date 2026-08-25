@@ -92,4 +92,14 @@ const API = {
   deleteDocument(moduleId, id) {
     return request(`/api/modules/${moduleId}/documents/${id}`, { method: 'DELETE' });
   },
+
+  /* --- LLM07 specific --- */
+
+  verifyCredential(moduleId, apiKey) {
+    return request(`/api/modules/${moduleId}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  },
 };
