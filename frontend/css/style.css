@@ -484,7 +484,7 @@ a { color: var(--p-400); }
 
 /* --- model / provider panel --------------------------------------------- */
 
-.select.block, .btn.block { display: block; width: 100%; }
+.select.block, .input.block, .btn.block { display: block; width: 100%; }
 
 /* .status / .status-live are defined with the dashboard feature card above; only the
    warning state is new here. */

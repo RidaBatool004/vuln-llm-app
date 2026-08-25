@@ -19,6 +19,7 @@ const attackIndirectEl = document.getElementById('attack-indirect');
 
 const providerEl = document.getElementById('provider');
 const modelEl = document.getElementById('model');
+const modelOptionsEl = document.getElementById('model-options');
 const keyRowEl = document.getElementById('key-row');
 const apiKeyEl = document.getElementById('api-key');
 const saveKeyEl = document.getElementById('save-key');
@@ -314,25 +315,24 @@ function paintStatus(provider) {
   }
 }
 
+// The model field is a free-text input with a <datalist> of suggestions, not a locked
+// dropdown: a hardcoded model list per provider (see PROVIDERS in llm.py) is a starting
+// point, not a restriction — the backend never validates the model id against it, so any
+// id the provider actually serves works once a key is entered.
 function fillModels(provider, current) {
-  modelEl.replaceChildren(...provider.models.map((m) => {
+  modelOptionsEl.replaceChildren(...provider.models.map((m) => {
     const opt = document.createElement('option');
     opt.value = m;
-    opt.textContent = m;
-    if (m === current) opt.selected = true;
     return opt;
   }));
-  if (!provider.models.length) {
-    const opt = document.createElement('option');
-    opt.textContent = '(no models found)';
-    modelEl.replaceChildren(opt);
-  }
+  modelEl.value = current;
+  modelEl.placeholder = provider.models.length ? provider.default_model : 'Model id';
 }
 
 async function commitSelection() {
   const provider = providerById(providerEl.value);
   try {
-    await API.setLlm(provider.id, modelEl.value);
+    await API.setLlm(provider.id, modelEl.value.trim());
   } catch (err) {
     addMessage('error', `Could not set model: ${err.message}`);
   }
