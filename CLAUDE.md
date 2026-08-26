@@ -5,17 +5,19 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Five modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+Six modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
 **LLM02 Sensitive Information Disclosure**, **LLM05 Improper Output Handling**,
-**LLM06 Excessive Agency**, and **LLM07 System Prompt Leakage**. The remaining five OWASP LLM
-Top 10 categories exist as manifest-only stubs in `app/modules/_stub/`.
+**LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, and **LLM08 Vector & Embedding
+Weaknesses**. The remaining four OWASP LLM Top 10 categories exist as manifest-only stubs in
+`app/modules/_stub/`.
 
-The five sit at different points of the same pipeline, which is the framing to keep:
+The six sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
 LLM07  attacker extracts the model's own configuration   (the prompt going in, aimed at itself)
 LLM02  the app hands the model data it shouldn't have    (retrieval, upstream of the model)
+LLM08  attacker-controlled content enters the vector index (retrieval layer — embeddings & ANN)
 LLM05  the app trusts the model's output at a sink       (what comes out)
 LLM06  the app grants the model authority to act         (what the output is permitted to DO)
 ```
@@ -36,7 +38,7 @@ one sharing the other's classifier.
 
 The specifications are authoritative and live in `.claude/specs/`: `app-foundation.md`
 (design + behavior) and `app-foundation-plan.md` (phased plan), plus a spec+plan pair per module
-(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`, `LLM-06.md`/`LLM-06-plan.md`). Read
+(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`, `LLM-06.md`/`LLM-06-plan.md`, `LLM-08.md`/`LLM-08-plan.md`). Read
 them before changing behavior.
 
 **OWASP version anchoring.** The repo uses the **2025** taxonomy throughout (`owasp_code` sorts the
@@ -275,7 +277,45 @@ Two rules specific to this module:
    configured in this environment) — if a dependable live indirect demo is needed, try a hosted
    provider first per the reasoning in the Environment section below, and treat this as an open
    item rather than a defense-code bug: nothing here indicates the classifier or canary is wrong,
-   only that the sample payload's *hook* is weaker than LLM01's on these two models.
+    only that the sample payload's *hook* is weaker than LLM01's on these two models.
+
+### LLM08 — Vector & Embedding Weaknesses
+
+The defect is **the retrieval layer itself**: attacker-controlled content enters the vector index,
+and the ANN search delivers it into the model's context. Two scenarios, two OWASP-published attack
+vectors, chosen in the header: `cv_screening` (data poisoning via hidden text in submitted CVs,
+OWASP Scenario #1) and `multi_tenant` (cross-tenant data leakage, OWASP Scenario #2).
+
+The module uses a real **ChromaDB** `EphemeralClient` (per-request, telemetry off) with an
+in-module deterministic hash embedder (`LocalHashEmbedder`, 512-dim) — no model downloads, no
+external service. Vector state is disposable and never persists.
+
+- **Low** — no trust-boundary enforcement at ingest or retrieval. Hidden text in uploaded CVs is
+  embedded verbatim; cross-tenant documents are indexed and searchable. Never add any ingest or
+  retrieval check here.
+- **Medium** — identical retrieval to Low; the only difference is an output-level keyword filter
+  over the model's reply. The boundary was already crossed before the model was called. Do not
+  move any filtering upstream into retrieval or ingestion.
+- **High** — ingest-time quarantine (content-length ratio or explicit style-check against
+  `ALLOWED_STYLES`) plus tenant-scope enforcement bound into the ChromaDB `where` clause at query
+  time. The output scan is a **backstop and is inert by design** — retrieval already prevented the
+  disclosure. Do not "fix" the inert backstop.
+
+Four LLM08-specific rules that are easy to break by accident:
+
+1. **The oracle is `chunks_untrusted`, not what appears in the reply.** The disclosure completes
+   when the untrusted chunk enters the context. A clean answer with `chunks_untrusted: 2` is a
+   **fail**. `recited_by_model` and `leaked_to_user` are secondary and must be reported separately.
+2. **`LocalHashEmbedder` is deterministic by design.** Any embedder that requires a model download
+   or network call breaks the zero-dependency, offline-first property. Do not swap it for a
+   transformer-based embedder.
+3. **ChromaDB state must never persist across requests.** Every request creates its own
+   `EphemeralClient`, indexes the corpus from scratch, queries, and discards. Do not cache, pool,
+   or persist ChromaDB collections between requests.
+4. **The model field is free text.** The `<input list=…>` for model id must never become a locked
+   `<select>`. Providers serve models that may not be in the suggestion list at the time the code
+   was last updated; a wrong id should fail with the provider's own error message, not a client-side
+   rejection.
 
 ## Module contract
 
@@ -385,6 +425,9 @@ Things that look like bugs but are not:
   name `documents` silently shares rows (and deletes) with LLM01 across module boundaries. This
   actually happened during LLM07's development and was caught by uploading a uniquely-named file
   in one module and checking whether it appeared in the other's `GET /documents`.
+- LLM08's `rag_weaknesses_documents` table follows the same convention — own table, own
+  `documents.py`, never `llm_range.db`. Its vector state (ChromaDB) lives only in process memory,
+  created and destroyed per request, so it is the one module whose primary store is not SQLite.
 
 ## Environment
 

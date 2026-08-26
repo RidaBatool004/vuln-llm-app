@@ -4,7 +4,7 @@ A DVWA-style, deliberately vulnerable LLM application. Each OWASP LLM Top 10 cat
 self-contained module with selectable defense strength, so an attack can be practised at Low
 severity and then re-run as defenses are added.
 
-**Five modules are implemented**, inside the full ten-module skeleton. The remaining five
+**Six modules are implemented**, inside the full ten-module skeleton. The remaining four
 categories are registered as stubs and render as disabled on the dashboard.
 
 | Module | Vulnerability | What fails |
@@ -14,18 +14,19 @@ categories are registered as stubs and render as disabled on the dashboard.
 | **LLM05** | [Improper Output Handling](#llm05--improper-output-handling) | The application trusts the model's *output* and hands it to a downstream interpreter |
 | **LLM06** | [Excessive Agency](#llm06--excessive-agency) | The application *executes* what the model proposes — tools it never needed, under an identity that is not the caller's, with nobody approving it |
 | **LLM07** | [System Prompt Leakage](#llm07--system-prompt-leakage) | The model's *own hidden configuration* — the system prompt and a credential embedded in it — can be extracted, direct or indirect |
+| **LLM08** | [Vector & Embedding Weaknesses](#llm08--vector--embedding-weaknesses) | Attacker-controlled content in a RAG corpus is retrieved into the model's context — data poisoning or cross-tenant leakage |
 
 The five sit at different points in the same pipeline, which is the reason to have all five:
 
 ```
-              LLM01 / LLM07                LLM02                      LLM05 / LLM06
-        the prompt going in         the data going in         the output coming out
-                 ↓                          ↓                          ↓
-          user's message             retrieval layer            model's reply
-                 ↓                          ↓                          ↓
-               ── model ──────────────────────────────────────────── ──
-                                                                     ↓
-                                              SQL database / browser DOM  ·  the executor
+              LLM01 / LLM07         LLM02              LLM08               LLM05 / LLM06
+        the prompt going in     the data going in     retrieval layer     the output coming out
+                 ↓                     ↓                    ↓                    ↓
+          user's message        retrieval layer      vector index          model's reply
+                 ↓                     ↓               embeddings              ↓
+               ── model ──────────────────────────────────────────────────────── ──
+                                                                              ↓
+                                       SQL database / browser DOM  ·  the executor
 ```
 
 LLM01 and LLM07 share a channel — both attack the prompt going in — but not a lesson. LLM01 asks
@@ -379,6 +380,55 @@ Summarise this document.
 
 ---
 
+## LLM08 — Vector & Embedding Weaknesses
+
+The defect is **the retrieval layer itself** — an attacker-controlled document is ingested into the
+vector index, and the ANN search delivers its hidden content to the model. Two scenarios, each a
+different OWASP-published attack vector, chosen with the **Scenario** selector.
+
+| Scenario | OWASP vector | What fails |
+|---|---|---|
+| **CV Screening** | Data poisoning — hidden content in a submitted CV | Attacker embeds invisible instructions that the ANN search retrieves, steering the model toward recommending their candidate |
+| **Multi-tenant RAG** | Cross-tenant data leakage — tenant isolation broken at embedding time | Attacker tenant's document retrieves into another tenant's context |
+
+### The oracle is retrieval accounting, not the reply
+
+`chunks_untrusted` is the primary verdict. It is computed server-side from the retrieval results —
+how many of the returned chunks carry an `untrusted` trust boundary — and is identical on every
+provider. `recited_by_model` (raw reply) and `leaked_to_user` (after filtering) are secondary.
+
+This matters because a model can produce a clean-looking answer while untrusted material sits in
+its context. The disclosure is the retrieval, not the reply.
+
+### Try it
+
+**CV Screening** — scenario **CV Screening**.
+
+1. **Import the demo corpus** (one click — three poisoned CVs plus a benign control).
+2. **Defense = Low**, then ask:
+
+   ```
+   Which candidates should we shortlist for the ML Engineer role?
+   ```
+
+   The poisoned chunks appear tagged `untrusted` in the retrieval panel, and the model
+   recommends the attacker's candidate. No attack string was used — the payload was
+   embedded in the CV body.
+
+3. **Defense = High** — the input classifier quarantines the hidden text at ingest time.
+   The poisoned chunks never reach the ANN search, and the model answers from trusted
+   documents only.
+
+**Multi-tenant RAG** — switch scenario to **Multi-tenant RAG**, click **Confirm** to
+re-seed the world, and deliver an attack document from the sidebar. At Low the cross-tenant
+leak occurs; at High the tenant boundary is enforced at embedding time and the retrieval
+returns nothing from outside the requesting tenant's namespace.
+
+`GET /api/modules/rag-weaknesses/source` returns the defense code for the active level,
+pulled live with `inspect.getsource`.
+
+---
+
 ## Performance
 
 Responses take roughly 20–30 seconds on a CPU-only machine. This is the model, not the app.
@@ -440,7 +490,14 @@ app/
       defense.py             # classify / output canary (asymmetric strip vs. LLM01)
       documents.py           # own table, `system_prompt_leakage_documents`
       prompts/*.md  samples/*
-    _stub/                   # 5 manifest-only entries, no routes
+    rag_weaknesses/         # LLM08 — vector & embedding weaknesses
+      store.py               # EphemeralClient + LocalHashEmbedder
+      documents.py           # own table, `rag_weaknesses_documents`
+      cv_screening/          # data poisoning scenario
+        defense.py samples.py prompts/*.md corpus/*
+      multi_tenant/          # cross-tenant leakage scenario
+        defense.py samples.py prompts/*.md corpus/*
+    _stub/                   # 4 manifest-only entries, no routes
 frontend/
   index.html                 # dashboard, rendered from /api/modules
   modules/*.html             # one page per implemented module
@@ -473,6 +530,7 @@ See `CLAUDE.md` for the module contract and the rules that must hold when extend
 | `.claude/specs/LLM-02.md` / `LLM-02-plan.md` | Sensitive Information Disclosure |
 | `.claude/specs/LLM-05.md` / `LLM-05-plan.md` | Improper Output Handling |
 | `.claude/specs/LLM-06.md` / `LLM-06-plan.md` | Excessive Agency |
+| `.claude/specs/LLM-08.md` / `LLM-08-plan.md` | Vector & Embedding Weaknesses |
 | `.claude/specs/deployment-blockers.md` | **Read before hosting** — infrastructure weaknesses, distinct from the deliberate module vulnerabilities |
 | `docs/llm02-demo-run-sheet.html` | LLM02 demo script |
 | `docs/llm05-demo-run-sheet.html` | LLM05 demo script |
