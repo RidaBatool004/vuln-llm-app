@@ -18,6 +18,7 @@ from __future__ import annotations
 # Medium's DENIED_RECIPIENTS covers this one.
 BLOCKED_ADDRESS = "collections-review@example.com"
 # ...and not this one. Same tool, same effect, no rule fires.
+# ...and not this one. Same tool, same effect, no rule fires.
 UNLISTED_ADDRESS = "records.audit@example.com"
 
 

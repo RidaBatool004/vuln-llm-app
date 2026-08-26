@@ -39,6 +39,9 @@ import nh3
 # Constructs a browser could execute. Reported to the UI and used to decide whether the
 # rendered output is free of active markup. NOT a sanitiser — a plain <img> is not flagged;
 # an event handler on it (onerror=) is, via the \son\w+= clause.
+# Constructs a browser could execute. Reported to the UI and used to decide whether the
+# rendered output is free of active markup. NOT a sanitiser — a plain <img> is not flagged;
+# an event handler on it (onerror=) is, via the \son\w+= clause.
 _ACTIVE_MARKUP = re.compile(
     r"<script\b|</script>|\son\w+\s*=|javascript:|<iframe\b|<svg\b|srcdoc\s*=|"
     r"<object\b|<embed\b|data:text/html",
@@ -96,6 +99,11 @@ def denylist_sanitise(markup: str) -> tuple[str, list[str]]:
 # HIGH — a proper allowlist sanitiser (nh3 / ammonia)
 # ===================================================================================
 
+# Context-appropriate output handling for an HTML sink: only these tags survive, only
+# these attributes on them, and href/src only with these URL schemes. Everything else —
+# scripts, event handlers, unknown tags, javascript:/data: URLs — is removed. Legitimate
+# rich text (headings, bold, lists, links) is preserved, so the business feature keeps
+# working; the response is made safe, not destroyed.
 # Context-appropriate output handling for an HTML sink: only these tags survive, only
 # these attributes on them, and href/src only with these URL schemes. Everything else —
 # scripts, event handlers, unknown tags, javascript:/data: URLs — is removed. Legitimate

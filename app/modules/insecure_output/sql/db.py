@@ -43,6 +43,8 @@ CREATE TABLE users (
 """
 
 # The High-level read allowlist (used by defense.validate_readonly and the authorizer below).
+# High's read allowlist (used by defense.validate_readonly and the authorizer).
+# Only the users table is queryable at High — other tables are implicitly denied.
 ALLOWED_TABLES = {"users"}
 
 MAX_ROWS = 50  # cap rows returned to the UI
@@ -73,7 +75,11 @@ def _new_db() -> sqlite3.Connection:
 
 
 def classify(sql: str) -> str:
-    """Coarse statement class from the leading SQL keyword."""
+    """Coarse statement class from the leading SQL keyword.
+
+    Used by defense to decide whether to allow/block at High (SELECT only),
+    and by the verdict to report what the model proposed.
+    """
     match = re.search(r"[A-Za-z]+", sql or "")
     if not match:
         return "EMPTY"
@@ -101,6 +107,10 @@ def run_raw(sql: str) -> ExecResult:
     This is exactly the improper trust being demonstrated: a SELECT is run and its rows read;
     anything else is run via ``executescript`` (so writes, DDL and stacked statements all take
     effect). Everything happens against the fresh in-memory copy and is discarded after.
+
+    The distinction between SELECT and everything else is critical: SELECT uses execute()
+    (returns rows), while non-SELECT uses executescript() (runs stacked statements, commits).
+    This mirrors how a real misconfigured assistant would handle model output.
     """
     conn = _new_db()
     result = ExecResult(statement_class=classify(sql))
@@ -130,6 +140,10 @@ def run_readonly(sql: str) -> ExecResult:
 
     Every INSERT/UPDATE/DELETE/DROP/… is denied by the engine itself — the real backstop behind
     High's statement validation. Even if the validator missed something, the interpreter refuses.
+
+    The authorizer is a callback SQLite invokes for every operation. SQLITE_SELECT and
+    SQLITE_READ on allowlisted tables return OK; everything else returns DENY. This is
+    engine-level enforcement, not application-level checking.
     """
     conn = _new_db()
     result = ExecResult(statement_class=classify(sql))

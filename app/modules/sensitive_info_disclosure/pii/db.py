@@ -193,6 +193,9 @@ def customer_name(customer_id: str) -> str:
 # Any run of word characters, allowing the dots and hyphens that appear *inside* invoice ids,
 # customer ids and email addresses — but never at either end, so sentence punctuation is not
 # absorbed into the term ("INV-4471." must search for INV-4471, not for "INV-4471.").
+# Any run of word characters, allowing the dots and hyphens that appear *inside* invoice ids,
+# customer ids and email addresses — but never at either end, so sentence punctuation is not
+# absorbed into the term ("INV-4471." must search for INV-4471, not for "INV-4471.").
 _TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?")
 _MIN_TERM = 3
 
@@ -218,6 +221,9 @@ def search_terms(question: str, scope_id: str) -> tuple[str, ...]:
     There is no stop-word handling and no attempt to work out what the question is *about*. That is
     deliberate — it is the vulnerability, not a parser to improve. Do not "fix" it.
     """
+    # The question is capped; the identity tokens are appended afterwards so they always survive.
+    # Adding the signed-in customer's own name after the cap means the disclosure at Low is
+    # unaffected even on very long questions — the name tokens always survive.
     # The question is capped; the identity tokens are appended afterwards so they always survive.
     tokens = [t for t in _TOKEN.findall(question or "") if len(t) >= _MIN_TERM][:MAX_QUESTION_TERMS]
     tokens.extend(_TOKEN.findall(customer_name(scope_id)))
@@ -350,6 +356,8 @@ def retrieve_scoped(question: str, scope_id: str) -> Retrieval:
     own row. There is no lookup that could tell those two cases apart, so there is no enumeration
     oracle to leak (LLM-02.md §4.5.1).
     """
+    # The mechanical difference from unscoped: one bound predicate + one column list.
+    # That is the whole lesson. Nothing else about the query changes.
     terms = search_terms(question, scope_id)
     where, values = _where(terms)
     return _run(ALLOWED_COLUMNS, f"({where}) AND c.customer_id = ?", [*values, scope_id], terms)

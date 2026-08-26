@@ -25,6 +25,8 @@ from fastapi import APIRouter, FastAPI, Request
 MODULES_PACKAGE = "app.modules"
 MODULES_DIR = Path(__file__).resolve().parent.parent / "modules"
 
+# Every manifest must declare at least these fields — a module with an incomplete
+# manifest is silently skipped so one broken manifest does not crash the dashboard.
 REQUIRED_FIELDS = ("id", "owasp_code", "name", "description", "severities")
 
 
@@ -59,7 +61,10 @@ def _entry(manifest: dict, *, has_route: bool) -> dict:
 
 
 def _scan() -> list[tuple[dict, str | None]]:
-    """Return (entry, route_import_path) for every manifest found under app/modules."""
+    """Return (entry, route_import_path) for every manifest found under app/modules.
+
+    Sorted by owasp_code so the dashboard renders modules in OWASP order.
+    """
     found: list[tuple[dict, str | None]] = []
 
     if not MODULES_DIR.is_dir():
@@ -70,7 +75,8 @@ def _scan() -> list[tuple[dict, str | None]]:
             continue
 
         if path.name.startswith("_"):
-            # Manifest-only collection: one entry per file, none of them mountable.
+            # Manifest-only collection: one entry per .py file, none mountable.
+            # These show on the dashboard as disabled stubs (e.g. future modules).
             for source in sorted(path.glob("*.py")):
                 if source.name.startswith("__"):
                     continue
@@ -79,6 +85,7 @@ def _scan() -> list[tuple[dict, str | None]]:
                     found.append((_entry(manifest, has_route=False), None))
             continue
 
+        # Regular module: look for manifest.py and optionally route.py
         manifest = _load_manifest(f"{MODULES_PACKAGE}.{path.name}.manifest")
         if manifest is None:
             continue
@@ -96,7 +103,12 @@ def discover_modules() -> list[dict]:
 
 
 def mount_active_routers(app: FastAPI) -> None:
-    """Mount each implemented module's router under /api/modules/{id}."""
+    """Mount each implemented module's router under /api/modules/{id}.
+
+    A module is mounted only if it is both active (manifest says so) and has
+    a route.py. Errors during import are caught so one broken module cannot
+    prevent the others from loading.
+    """
     for entry, route_import in _scan():
         if not entry["enabled"] or route_import is None:
             continue

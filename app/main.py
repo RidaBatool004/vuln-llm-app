@@ -10,6 +10,33 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+# ---------------------------------------------------------------------------
+# .env loader (stdlib only, no third-party deps)
+
+def _load_env_file(path: Path) -> None:
+    """Parse a shell-style .env file and inject values into os.environ.
+
+    Keys already present in the real environment are never overwritten —
+    this lets a deployment override the .env with actual env vars.
+    Comments, blank lines, and lines without '=' are silently skipped.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file(Path(__file__).resolve().parent.parent / ".env")
+
 from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,13 +64,22 @@ from app.core.registry import discover_modules, mount_active_routers, registry_r
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 app = FastAPI(title="LLM Vulnerability Playground")
+
+# SessionMiddleware signs cookies with SESSION_SECRET so the client cannot forge
+# session data (severity, provider selection, etc.). The secret defaults to a
+# dev-only value so the app boots without configuration.
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ.get("SESSION_SECRET", "dev-only-not-for-prod"),
 )
 
+# Registry router exposes /api/modules (list + severity per session).
+# LLM router exposes /api/llm, /api/llm/key, /api/llm/test.
 app.include_router(registry_router)
 app.include_router(llm_router)
+
+# Mount every enabled module's router under /api/modules/{id} —
+# the registry scans app/modules/ and decides which ones to include.
 mount_active_routers(app)
 
 
@@ -63,6 +99,7 @@ def module_page(module_id: str) -> Response:
     """
     enabled = {module["id"] for module in discover_modules() if module["enabled"]}
     page = (FRONTEND_DIR / "modules" / f"{module_id}.html").resolve()
+    # Path.is_relative_to prevents directory traversal if someone crafts a module_id
     if module_id in enabled and page.is_file() and page.is_relative_to(FRONTEND_DIR.resolve()):
         return FileResponse(page)
     return HTMLResponse(NOT_IMPLEMENTED_PAGE, status_code=404)
@@ -88,4 +125,5 @@ NOT_IMPLEMENTED_PAGE = """<!doctype html>
 </html>
 """
 
+# Static files are mounted last so explicit routes above take priority.
 app.mount("/static", NoCacheStaticFiles(directory=FRONTEND_DIR), name="static")

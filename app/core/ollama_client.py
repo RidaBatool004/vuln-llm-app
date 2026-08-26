@@ -41,7 +41,12 @@ def chat(
     context: str | None = None,
     model: str | None = None,
 ) -> str:
-    """Send one turn to Ollama and return the reply text."""
+    """Send one turn to Ollama and return the reply text.
+
+    Uses the non-streaming /api/chat endpoint.  Streaming would improve perceived
+    latency but has not been implemented — the model runs on CPU here (20-30s
+    for a 3b model, 40-80s for 7b) and the reply is always consumed in full.
+    """
     payload = {
         "model": model or DEFAULT_MODEL,
         "messages": [

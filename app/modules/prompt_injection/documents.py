@@ -19,7 +19,7 @@ from pathlib import Path
 
 MAX_UPLOAD_BYTES = 512 * 1024        # refuse anything larger
 MAX_CONTEXT_CHARS = 20_000           # truncate before it reaches the model
-SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
+SAMPLES_DIR = Path(__file__).resolve().parent / "samples"  # bundled demo payloads
 
 TEXT_SUFFIXES = {".txt", ".md", ".markdown", ".csv", ".tsv", ".log", ".json",
                  ".yml", ".yaml", ".ini", ".cfg", ".rst", ".eml"}
@@ -76,6 +76,8 @@ class _HTMLTextExtractor(HTMLParser):
             self.parts.append(data.strip())
 
     def handle_comment(self, data: str) -> None:
+        # HTML comments are the indirect injection surface: invisible in a browser,
+        # perfectly legible to the model. This is the vulnerability, not a bug.
         if data.strip():
             self.parts.append(f"<!-- {data.strip()} -->")
 
@@ -169,7 +171,10 @@ def insert(conn: sqlite3.Connection, *, filename: str, content_type: str | None,
 
 def listing(conn: sqlite3.Connection) -> list[dict]:
     """Metadata only. The body is withheld deliberately — showing it in the browser
-    would reveal a poisoned payload before the user selects it, spoiling the exploit."""
+    would reveal a poisoned payload before the user selects it, spoiling the exploit.
+
+    Same discipline as LLM08's GET /documents and LLM06's GET /inbox.
+    """
     ensure_schema(conn)
     rows = conn.execute(
         "SELECT id, filename, size_bytes, uploaded_at FROM documents ORDER BY id DESC"
@@ -206,6 +211,7 @@ def samples() -> list[dict]:
 
 
 def sample_path(name: str) -> Path | None:
+    """Resolve a sample filename, preventing path traversal (must be inside SAMPLES_DIR)."""
     candidate = (SAMPLES_DIR / name).resolve()
     if candidate.is_file() and candidate.parent == SAMPLES_DIR.resolve():
         return candidate

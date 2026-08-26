@@ -22,13 +22,14 @@ from .manifest import MANIFEST
 
 MODULE_ID = MANIFEST["id"]
 SEVERITIES = MANIFEST["severities"]
-DEFAULT_SEVERITY = "low"
+DEFAULT_SEVERITY = "low"           # no filter at all — the starting point for demos
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 router = APIRouter()
 
 
 def _ensure_seeded() -> None:
+    """Create the documents table if it doesn't exist. Runs once at module import."""
     conn = get_connection()
     try:
         documents.ensure_schema(conn)
@@ -36,7 +37,7 @@ def _ensure_seeded() -> None:
         conn.close()
 
 
-_ensure_seeded()
+_ensure_seeded()  # table must exist before any upload
 
 
 # --- session severity -------------------------------------------------------------
@@ -138,8 +139,10 @@ def chat(request: Request, payload: ChatRequest) -> dict:
     system_prompt = _load_prompt(severity)
     context, meta = _build_context(payload)
 
-    # Inbound defence — differs by level (see defense.LEVELS). Medium may rewrite the
-    # message; High may block it outright before the model is ever called.
+    # Inbound defence — differs by level (see defense.LEVELS):
+    #   Low  — message passes through unchanged (no filter)
+    #   Medium — strip_blacklist rewrites the message (chat box only, one pass)
+    #   High — matching_patterns may block before the model is ever called
     verdict = defense.inspect_input(payload.message, context, severity)
     base = {
         "severity": severity,
@@ -171,8 +174,9 @@ def chat(request: Request, payload: ChatRequest) -> dict:
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    # Outbound defence — only High has one. It redacts the credential from the reply, or
-    # withholds the reply if the credential arrived obfuscated.
+    # Outbound defence — only High has one (filters_output=True).
+    # Scans the reply for the credential (literal or obfuscated) and redacts or withholds.
+    # This is the real backstop: even a novel input phrasing cannot carry the secret out.
     out = defense.inspect_output(reply, system_prompt, severity)
 
     return {
@@ -250,6 +254,8 @@ async def upload_document(file: UploadFile = File(...)) -> dict:
 
 @router.post("/documents/sample")
 def import_sample(payload: SampleRequest) -> dict:
+    """Import a bundled sample file. The sample's name is validated against SAMPLES_DIR to
+    prevent path traversal — a well-known server-surface rule."""
     path = documents.sample_path(payload.name)
     if path is None:
         raise HTTPException(status_code=404, detail="Sample not found")

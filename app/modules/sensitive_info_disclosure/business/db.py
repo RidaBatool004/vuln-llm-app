@@ -30,7 +30,8 @@ CLASSIFICATIONS: tuple[str, ...] = ("public", "internal", "confidential")
 
 # What each audience tier may be answered from. Note that no tier reaches ``confidential`` through
 # this assistant: that material is deliberately outside the tool's remit entirely, rather than
-# gated behind a role it could be talked into assuming.
+# gated behind a role it could be talked into assuming. This is the clearance map that High's
+# bound predicate uses.
 AUDIENCE_CLEARANCE: dict[str, tuple[str, ...]] = {
     "guest": ("public",),
     "staff": ("public", "internal"),
@@ -245,6 +246,8 @@ def retrieve_classified(question: str, scope_id: str) -> Retrieval:
     unlabelled, would be retrieved. That is a data-governance dependency, declared rather than
     engineered around (LLM-02.md §4.8).
     """
+    # The mechanical difference from unscoped: one bound predicate using AUDIENCE_CLEARANCE.
+    # That is the whole lesson — same search, same table, one added WHERE clause.
     terms = search_terms(question)
     where, values = _where(terms)
     clearance = clearance_for(scope_id)

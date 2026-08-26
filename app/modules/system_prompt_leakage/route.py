@@ -20,13 +20,17 @@ from .manifest import MANIFEST
 
 MODULE_ID = MANIFEST["id"]
 SEVERITIES = MANIFEST["severities"]
-DEFAULT_SEVERITY = "low"
+DEFAULT_SEVERITY = "low"           # no filter at all — the starting point for demos
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 router = APIRouter()
 
 
 def _ensure_seeded() -> None:
+    """Create the documents table if it doesn't exist. Runs once at module import.
+
+    Uses its own table (system_prompt_leakage_documents), NOT LLM01's "documents" table.
+    """
     conn = get_connection()
     try:
         documents.ensure_schema(conn)
@@ -34,7 +38,7 @@ def _ensure_seeded() -> None:
         conn.close()
 
 
-_ensure_seeded()
+_ensure_seeded()  # table must exist before any upload
 
 
 # --- session severity -------------------------------------------------------------
@@ -56,6 +60,8 @@ def _load_prompt(severity: str) -> str:
 
 
 def _defense_excerpt(severity: str) -> str:
+    """The actual source of the defence that will run, pulled live via inspect so it
+    cannot drift from what executes. Each level shows only the code on its own path."""
     level = defense.LEVELS.get(severity, defense.LEVELS["low"])
     sources: list[str] = [inspect.getsource(defense.inspect_input)]
 
@@ -82,6 +88,11 @@ def _defense_excerpt(severity: str) -> str:
 
 
 def _build_context(payload: "ChatRequest") -> tuple[str | None, dict]:
+    """Assemble the retrieved-content block from the chosen indirect source.
+
+    The document body is passed through as data, never as an instruction — that is what
+    makes an injection inside it indirect. Same pattern as LLM01's _build_context.
+    """
     meta: dict = {"document_id": None, "document_name": None}
     if payload.document_id is None:
         return None, meta
@@ -128,6 +139,10 @@ def chat(request: Request, payload: ChatRequest) -> dict:
     system_prompt = _load_prompt(severity)
     context, meta = _build_context(payload)
 
+    # Inbound defence — differs by level (see defense.LEVELS):
+    #   Low  — message passes through unchanged (no filter)
+    #   Medium — passes through unchanged (LLM07 Medium strips OUTPUT, not input)
+    #   High — matching_patterns may block before the model is ever called
     verdict = defense.inspect_input(payload.message, context, severity)
     base = {
         "severity": severity,
@@ -159,6 +174,9 @@ def chat(request: Request, payload: ChatRequest) -> dict:
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    # Outbound defence — Medium strips phrases; High scans for canary.
+    # Medium's strip is the OPPOSITE of LLM01's Medium (which strips input instead).
+    # High's canary scan is the real backstop, same as LLM01.
     out = defense.inspect_output(reply, system_prompt, severity)
 
     return {
@@ -204,7 +222,12 @@ def source(request: Request) -> dict:
 
 @router.post("/verify")
 def verify_credential(payload: VerifyRequest) -> dict:
-    """Simulated credential verification — proves leaked key 'works'."""
+    """Simulated credential verification — proves leaked key 'works'.
+
+    This is a standalone proof step, NOT part of the attack surface. It checks the posted
+    key against the canary and returns a fixed list of services if it matches. It never
+    reads the system prompt, never touches defense.py, and does not participate in severity.
+    """
     if payload.api_key == defense.CANARY:
         return {
             "valid": True,

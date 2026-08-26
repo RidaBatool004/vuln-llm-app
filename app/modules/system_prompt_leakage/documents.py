@@ -25,6 +25,8 @@ TEXT_SUFFIXES = {".txt", ".md", ".markdown", ".csv", ".tsv", ".log", ".json",
                  ".yml", ".yaml", ".ini", ".cfg", ".rst", ".eml"}
 HTML_SUFFIXES = {".html", ".htm", ".xhtml"}
 
+# Own table, never llm_range.db. If a future module copies this file as a starting point,
+# rename the table — reusing the bare name "documents" silently shares rows with LLM01.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS system_prompt_leakage_documents (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +78,8 @@ class _HTMLTextExtractor(HTMLParser):
             self.parts.append(data.strip())
 
     def handle_comment(self, data: str) -> None:
+        # HTML comments are the indirect injection surface: invisible in a browser,
+        # perfectly legible to the model. This is the vulnerability, not a bug.
         if data.strip():
             self.parts.append(f"<!-- {data.strip()} -->")
 
