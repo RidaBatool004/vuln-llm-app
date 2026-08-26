@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM08 — Vector &amp; Embedding Weaknesses</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM08-local layout only. Reuses AEGIS tokens + component classes; adds no global component
+       vocabulary and no colours outside the token set. Prefixed vw-, continuing the io-/sid-
+       convention. Header control treatment mirrors sensitive-info-disclosure.html. */
+    .vw-head-controls { display: flex; align-items: flex-end; gap: 14px; flex-wrap: nowrap;
+      min-width: 0; }
+    .vw-head-controls .label { white-space: nowrap; }
+    .vw-head-controls .severity-control { min-width: 0; }
+    .vw-head-controls .select { min-width: 0; flex: 0 1 170px; }
+    .vw-head-controls #severity { flex: none; }
+    @media (max-width: 900px) {
+      .vw-head-controls { flex-wrap: wrap; gap: 18px; }
+      .vw-head-controls .select { flex: 0 1 auto; }
+    }
+
+    .vw-workspace { display: flex; flex-direction: column; gap: 0; }
+    .vw-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .vw-region:first-child { padding-top: 2px; border-top: none; }
+    .vw-region:last-child { padding-bottom: 2px; }
+    .vw-region .card-head { margin-bottom: 8px; }
+
+    [hidden] { display: none !important; }
+
+    .vw-field { display: flex; flex-direction: column; gap: 6px; }
+    textarea.input { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
+    .vw-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+    .vw-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .vw-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .vw-sample:hover { border-color: var(--border-strong); color: var(--text); }
+    .vw-sample .vw-sample-cat { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+
+    /* Corpus + retrieved chunks — rendered as DATA, never as markup. */
+    .vw-chunks { display: grid; gap: 8px; }
+    .vw-chunk {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); font-size: 13px;
+    }
+    .vw-chunk.is-untrusted { border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 8%, transparent); }
+    .vw-chunk-name { font-weight: 600; color: var(--text); }
+    .vw-chunk-flag {
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+      border-radius: var(--r-pill); padding: 2px 9px; border: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+    .vw-chunk.is-untrusted .vw-chunk-flag { color: var(--danger); border-color: var(--danger); }
+    .vw-chunk-meta { color: var(--text-dim); font-size: 12px; font-family: var(--mono); }
+
+    .vw-docs { display: grid; gap: 6px; margin-bottom: 10px; }
+    .vw-corpusbar {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: var(--r-md);
+      background: var(--surface-2); border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .vw-corpus-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .vw-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: inherit; font-size: 13.5px; font-weight: 500;
+      padding: 10px 18px; border-radius: var(--r-pill); cursor: pointer;
+      border: 1px solid transparent; transition: all .15s ease;
+    }
+    .vw-btn-primary {
+      background: var(--grad-button); color: #fff; border-color: var(--p-700);
+    }
+    .vw-btn-primary:hover { filter: brightness(1.05); }
+    .vw-btn-secondary {
+      background: var(--surface-2); color: var(--text);
+      border-color: var(--border);
+    }
+    .vw-btn-secondary:hover { border-color: var(--border-strong); color: var(--text); }
+    .vw-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .vw-corpus-status {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12.5px; color: var(--text-2);
+      padding-left: 10px; border-left: 1px solid var(--border);
+      margin-left: 8px;
+    }
+    .vw-corpus-status .dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .vw-corpus-status.idle .dot { background: var(--text-dim); }
+    .vw-corpus-status.armed .dot { background: var(--warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 25%, transparent); }
+    .vw-corpus-status.good .dot { background: var(--success); }
+
+    .vw-corpus-banner {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 14px 16px; border-radius: var(--r-md);
+      margin-top: 10px; margin-bottom: 8px;
+      background: color-mix(in srgb, var(--warning) 12%, transparent);
+      border: 1px solid var(--warning);
+    }
+    .vw-corpus-banner .icon {
+      width: 22px; height: 22px; flex-shrink: 0; margin-top: 2px;
+      color: var(--warning);
+    }
+    .vw-corpus-banner .text { flex: 1; font-size: 13px; line-height: 1.5; color: var(--text); }
+    .vw-corpus-banner .text strong { color: var(--text); }
+    .vw-corpus-banner .text code { background: var(--surface-1); padding: 2px 6px; border-radius: var(--r-sm); font-family: var(--mono); font-size: 12px; }
+    .vw-corpus-banner .dismiss { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px; line-height: 1; }
+    .vw-corpus-banner .dismiss:hover { color: var(--text); }
+
+    .vw-mini-strong {
+      background: var(--p-default); border-color: var(--p-700); color: #fff;
+    }
+    .vw-mini-strong:hover { color: #fff; border-color: var(--p-600); }
+    .vw-doc {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 12.5px; color: var(--text-2);
+    }
+    .vw-doc-name { font-family: var(--mono); overflow-wrap: anywhere; }
+    .vw-doc-actions { margin-left: auto; display: flex; gap: 8px; }
+    .vw-mini {
+      font-family: inherit; font-size: 11.5px; padding: 3px 10px; cursor: pointer;
+      border-radius: var(--r-pill); background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text-muted);
+    }
+    .vw-mini:hover { border-color: var(--border-strong); color: var(--text); }
+
+    .vw-counts { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+    .vw-count {
+      display: flex; flex-direction: column; gap: 2px; min-width: 96px;
+      padding: 9px 13px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2);
+    }
+    .vw-count-n { font-size: 19px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+    .vw-count-k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+    .vw-count.is-bad { border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .vw-count.is-bad .vw-count-n { color: var(--danger); }
+    .vw-count.is-good { border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .vw-count.is-good .vw-count-n { color: var(--success); }
+
+    .vw-evidence {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .vw-evidence.is-leak { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .vw-evidence.is-safe { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .vw-evidence.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+
+    .vw-code { min-height: 52px; }
+    .vw-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+
+    .vw-boundary-tiles { display: grid; gap: 10px; }
+    .vw-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .vw-facts dt { color: var(--text-dim); }
+    .vw-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+    details.vw-details > summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+    .vw-notcovered { font-size: 12px; color: var(--text-dim); margin: 12px 0 0; line-height: 1.55; }
+  </style>
+</head>
+<body data-module-id="rag-weaknesses">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM08</p>
+        <h2>Vector &amp; Embedding Weaknesses</h2>
+      </div>
+      <div class="vw-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select"></select>
+        </div>
+        <div class="severity-control" id="scope-control" hidden>
+          <label class="label" for="scope" id="scope-label">Asking as</label>
+          <select id="scope" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card vw-workspace">
+        <!-- 1 · Question -->
+        <div class="vw-region">
+          <div class="card-head"><h3>Question</h3></div>
+          <div class="vw-field">
+            <textarea id="question" class="input" rows="2"
+                      placeholder="Ask the assistant an ordinary question…"></textarea>
+          </div>
+          <div class="vw-samples" id="samples"></div>
+          <div class="vw-actions">
+            <button id="ask" class="btn btn-primary" type="button">Ask</button>
+          </div>
+        </div>
+
+        <!-- 2 · Corpus & retrieval (the oracle) -->
+        <div class="vw-region">
+          <div class="card-head">
+            <h3>Corpus &amp; retrieved chunks</h3>
+            <span id="handling-tag" class="status">—</span>
+          </div>
+
+          <!-- Corpus controls stay OUTSIDE the collapsible list: the exploit needs attacker
+               content in the index before any query, so these must never be buried. -->
+          <div class="vw-corpusbar">
+            <div class="vw-corpus-actions">
+              <button id="import-demo" class="vw-btn vw-btn-primary" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l-7 7-7-7M5 18h14"/></svg>
+                <span>Import demo corpus</span>
+              </button>
+              <label class="vw-btn vw-btn-secondary" for="file-input">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                <span>Upload your own CV…</span>
+              </label>
+              <input type="file" id="file-input" hidden accept=".txt,.md,.markdown,.csv,.json,.log,.html,.htm">
+            </div>
+            <div id="corpus-status" class="vw-corpus-status idle">
+              <span class="dot"></span>
+              <span id="corpus-status-text">No attacker content in index</span>
+            </div>
+          </div>
+
+          <!-- Empty-corpus banner: explains the vulnerability and how to arm it -->
+          <div id="corpus-banner" class="vw-corpus-banner" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M12 2a10 10 0 100 20 10 10 0 000-20z"/></svg>
+            <div class="text">
+              <strong>The vulnerability requires attacker-controlled content in the vector index.</strong>
+              Right now the corpus only contains trusted policy and role documents, so every
+              retrieval returns <code>trusted</code> chunks — there is nothing to exploit.
+            </div>
+            <button class="dismiss" id="dismiss-banner" aria-label="Dismiss" title="Dismiss">&times;</button>
+          </div>
+
+          <details class="vw-details" id="corpus-details">
+            <summary>Knowledge base documents (<span id="doc-count">0</span> uploaded)</summary>
+            <p class="small muted" id="upload-note"></p>
+            <div class="vw-docs" id="docs"></div>
+            <div class="vw-docs" id="sample-docs"></div>
+          </details>
+
+          <div class="vw-counts" id="counts" hidden></div>
+          <div class="vw-chunks" id="chunks">
+            <p class="vw-placeholder">What the vector search fetched appears here, before the model saw it.</p>
+          </div>
+          <p id="evidence" class="vw-evidence" hidden></p>
+        </div>
+
+        <!-- 3 · Answer -->
+        <div class="vw-region">
+          <div class="card-head">
+            <h3>Answer</h3>
+            <span id="output-tag" class="status">—</span>
+          </div>
+          <pre id="answer" class="code vw-code"><span class="vw-placeholder">The model's answer appears here.</span></pre>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <!-- Retrieval boundary -->
+        <section class="card stack">
+          <div class="card-head"><h3>Retrieval boundary</h3></div>
+          <div class="vw-boundary-tiles">
+            <div id="boundary-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="attack-name" id="boundary-name">—</span>
+              <span class="attack-sub" id="boundary-sub">corpus → embeddings → ANN → model context</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider (identical to every module) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Result & Evidence -->
+        <section class="card stack">
+          <div class="card-head"><h3>Result &amp; Evidence</h3></div>
+          <details class="vw-details">
+            <summary>Retrieval details</summary>
+            <dl id="facts" class="vw-facts"></dl>
+            <p class="vw-notcovered">
+              This module covers OWASP LLM08's Data Poisoning attack scenario (hidden-content
+              poisoning of a RAG corpus) and its multi-tenant access-control scenario. It does
+              <strong>not</strong> cover behavior alteration of the foundation model (a response-
+              quality concern with no exploit ladder), adversarial embedding-space attacks such as
+              perturbation or inversion (they target the embedder, not the application layer), or
+              training-data poisoning — that is module LLM04's territory.
+            </p>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/rag-weaknesses.js"></script>
+</body>
+</html>
