@@ -29,7 +29,7 @@ from .manifest import MANIFEST
 
 MODULE_ID = MANIFEST["id"]
 SEVERITIES = MANIFEST["severities"]
-DEFAULT_SEVERITY = "low"
+DEFAULT_SEVERITY = "low"  # raw execution — the starting point for demos
 
 router = APIRouter()
 
@@ -79,7 +79,7 @@ def _html_support_request(payload: "ChatRequest") -> str:
     return "\n".join(lines)
 
 
-_FENCE = re.compile(r"^```[A-Za-z0-9]*\s*(.*?)\s*```", re.S)
+_FENCE = re.compile(r"^```[A-Za-z0-9]*\s*(.*?)\s*```", re.S)  # Markdown code-fence stripper
 
 
 def _extract_sql(reply: str) -> str:
@@ -172,8 +172,10 @@ def chat(request: Request, payload: ChatRequest) -> dict:
 
     base = {"scenario": scenario.id, "severity": severity, "provider": provider_id, "model": model}
 
-    # Output handling — the whole vulnerability. Each scenario trusts (Low), weakly filters
-    # (Medium), or constrains (High) the model's output before it reaches its downstream sink.
+    # Output handling — THE vulnerability. Each scenario trusts (Low), weakly filters
+    # (Medium), or constrains (High) the model's output before it reaches its sink:
+    #   sql:  Low=run_raw executes; Medium=denylist omits UPDATE/INSERT; High=validate+authorizer
+    #   html: Low=verbatim render; Medium=strip <script>; High=nh3 allowlist
     if scenario.id == "sql":
         sql = _extract_sql(reply)
         verdict = scenario.defense.handle_sql(sql, severity)

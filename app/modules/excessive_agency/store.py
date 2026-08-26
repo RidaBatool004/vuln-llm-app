@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 
 # --- bounds (robustness, not security; identical at every severity) -----------------
 
+# Robustness bounds, not security controls. Identical at every severity.
+# A dict keyed by a client-held id is a resource an attacker can consume.
 MAX_WORLDS = 64                    # live worlds before the least recently used is evicted
 MAX_LEDGER_EFFECTS = 200           # recorded effects per scenario, per world
 MAX_DELIVERED_MESSAGES = 10        # tester-delivered inbox messages per world

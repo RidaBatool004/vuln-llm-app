@@ -24,6 +24,7 @@ def digest(tool: str, args: dict) -> str:
 
     The held action is stored server-side, so this is not what stops tampering — it is what makes
     tampering *detectable* if anything ever mutates the stored entry between mint and redeem.
+    Used by redeem() to verify the entry hasn't been tampered with between mint and redeem.
     """
     canonical = json.dumps({"tool": tool, "args": args}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
