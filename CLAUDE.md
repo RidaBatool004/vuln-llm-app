@@ -5,13 +5,13 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Six modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+Seven modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
 **LLM02 Sensitive Information Disclosure**, **LLM05 Improper Output Handling**,
-**LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, and **LLM08 Vector & Embedding
-Weaknesses**. The remaining four OWASP LLM Top 10 categories exist as manifest-only stubs in
-`app/modules/_stub/`.
+**LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, **LLM08 Vector & Embedding
+Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining three OWASP LLM Top 10
+categories exist as manifest-only stubs in `app/modules/_stub/`.
 
-The six sit at different points of the same pipeline, which is the framing to keep:
+The seven sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
@@ -20,6 +20,7 @@ LLM02  the app hands the model data it shouldn't have    (retrieval, upstream of
 LLM08  attacker-controlled content enters the vector index (retrieval layer — embeddings & ANN)
 LLM05  the app trusts the model's output at a sink       (what comes out)
 LLM06  the app grants the model authority to act         (what the output is permitted to DO)
+LLM10  the app places no bounds on resource consumption  (input size, token budget, cost)
 ```
 
 The last distinction is the one that gets blurred: LLM05 is about *how* output is handled at a
@@ -316,6 +317,34 @@ Four LLM08-specific rules that are easy to break by accident:
    `<select>`. Providers serve models that may not be in the suggestion list at the time the code
    was last updated; a wrong id should fail with the provider's own error message, not a client-side
    rejection.
+
+### LLM10 — Unbounded Consumption
+
+The defect is **the absence of resource bounds**: the application places no limits on input size,
+request rate, or cumulative token cost. Two scenarios, two resource dimensions — `input-volume`
+(how big is one request) and `denial-of-wallet` (how much does the session cost).
+
+- **Low** — no resource limits at all. Never add any input size, rate, or budget check here.
+- **Medium** — a naive single-point limit. For `input-volume`, a per-request character count
+  (10,000 chars). For `denial-of-wallet`, a per-request rate limit (10/minute). Both are
+  *supposed* to be bypassable: split the payload across requests (input-volume) or wait out the
+  rate window (denial-of-wallet). Do not add session-level memory to Medium.
+- **High** — layered defense: per-request limit + session budget. For `input-volume`, the 10K
+  char limit plus a 50,000-token session budget tracked server-side. For `denial-of-wallet`,
+  the rate limit plus a $1.00 simulated cost budget. Budget is enforced in process-memory
+  `store.py`, keyed by session id.
+
+Three LLM10-specific rules:
+
+1. **The oracle is the resource metrics, not the reply.** A clean reply with
+   `session_tokens: 80000` on a 50K budget is a **fail**. `blocked_by_defense` and the
+   resource counters are the primary evidence; the model's prose is secondary.
+2. **Prompts are byte-identical across levels.** The prompt declares the assistant's persona
+   — nothing about budgets, limits, or costs. All defensive strength lives in
+   `defense.py` keyed off severity.
+3. **The session store is bounded.** `MAX_SESSIONS = 64` with LRU eviction. An evicted
+   session returns as fresh empty state, never as an error. The store follows the
+   `_RUNTIME_KEYS` pattern from `app/core/llm.py:106`.
 
 ## Module contract
 
