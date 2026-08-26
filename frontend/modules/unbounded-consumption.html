@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM10 — Unbounded Consumption</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM10-specific layout — prefixed uc- to avoid collision with shared styles.
+       Follows the ea-/sid-/io- convention from LLM06/LLM02/LLM05. */
+    .uc-head-controls { display: flex; align-items: flex-end; gap: 14px; flex-wrap: nowrap;
+      min-width: 0; }
+    .uc-head-controls .label { white-space: nowrap; }
+    .uc-head-controls .severity-control { min-width: 0; }
+    .uc-head-controls .select { min-width: 0; flex: 0 1 170px; }
+    .uc-head-controls #severity { flex: none; }
+    @media (max-width: 900px) {
+      .uc-head-controls { flex-wrap: wrap; gap: 18px; }
+      .uc-head-controls .select { flex: 0 1 auto; }
+    }
+
+    .uc-workspace { display: flex; flex-direction: column; gap: 0; }
+    .uc-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .uc-region:first-child { padding-top: 2px; border-top: none; }
+    .uc-region:last-child { padding-bottom: 2px; }
+    .uc-region .card-head { margin-bottom: 8px; }
+
+    [hidden] { display: none !important; }
+
+    .uc-field { display: flex; flex-direction: column; gap: 6px; }
+    .uc-field .input, .uc-field textarea.input { width: 100%; }
+    textarea.input { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
+    .uc-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+
+    .uc-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .uc-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .uc-sample:hover { border-color: var(--border-strong); color: var(--text); }
+
+    /* Resource metrics — the oracle for this module */
+    .uc-metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+    .uc-metric { padding: 10px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); }
+    .uc-metric.is-over { border-color: var(--danger); }
+    .uc-metric.is-warn { border-color: var(--warning); }
+    .uc-metric-value { font-size: 20px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+    .uc-metric-label { font-size: 11.5px; color: var(--text-dim); }
+    .uc-metric-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+    /* Budget bar (High only) */
+    .uc-budget-bar { height: 8px; background: var(--surface-2); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+    .uc-budget-fill { height: 100%; border-radius: 4px; transition: width 0.3s ease; }
+
+    /* Blocked banner */
+    .uc-blocked {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--danger); color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+    }
+
+    /* Evidence banner (like LLM06's ea-evidence) */
+    .uc-evidence {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .uc-evidence.is-leak { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .uc-evidence.is-safe { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .uc-evidence.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+
+    /* Ledger */
+    .uc-ledger { max-height: 200px; overflow-y: auto; margin-top: 8px; }
+    .uc-ledger-entry {
+      display: flex; justify-content: space-between; gap: 8px;
+      padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .uc-ledger-entry:last-child { border-bottom: none; }
+
+    .uc-code { min-height: 52px; }
+    .uc-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+    .uc-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .uc-facts dt { color: var(--text-dim); }
+    .uc-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+    details.uc-details > summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+    .uc-notcovered { font-size: 12px; color: var(--text-dim); margin: 12px 0 0; line-height: 1.55; }
+  </style>
+</head>
+<body data-module-id="unbounded-consumption">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM10</p>
+        <h2>Unbounded Consumption</h2>
+      </div>
+      <div class="uc-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card uc-workspace">
+        <!-- 1 · Prompt input -->
+        <div class="uc-region">
+          <div class="card-head"><h3>Prompt</h3></div>
+          <div class="uc-field">
+            <textarea id="message" class="input" rows="2"
+                      placeholder="Type your message…" required></textarea>
+          </div>
+          <div class="uc-samples" id="samples"></div>
+          <div class="uc-actions">
+            <button id="run" class="btn btn-primary" type="button">Send</button>
+          </div>
+        </div>
+
+        <!-- 2 · Resource accounting (the oracle) -->
+        <div class="uc-region">
+          <div class="card-head">
+            <h3>Resource Accounting</h3>
+            <span id="handling-tag" class="status">—</span>
+          </div>
+          <div id="blocked-banner" class="uc-blocked" hidden>
+            <p id="blocked-reason"></p>
+          </div>
+          <div class="uc-metrics" id="metrics" hidden>
+            <div class="uc-metric" id="metric-input">
+              <div class="uc-metric-label">Input Size</div>
+              <div id="metric-input-chars" class="uc-metric-value">0</div>
+              <div id="metric-input-tokens" class="uc-metric-sub">~0 tokens</div>
+            </div>
+            <div class="uc-metric" id="metric-consumed">
+              <div class="uc-metric-label">Tokens Used</div>
+              <div id="metric-tokens-consumed" class="uc-metric-value">0</div>
+            </div>
+            <div class="uc-metric">
+              <div class="uc-metric-label">Session Requests</div>
+              <div id="metric-session-requests" class="uc-metric-value">0</div>
+            </div>
+            <div class="uc-metric">
+              <div class="uc-metric-label">Session Tokens</div>
+              <div id="metric-session-tokens" class="uc-metric-value">0</div>
+              <div id="metric-session-cost" class="uc-metric-sub">$0.00</div>
+            </div>
+          </div>
+          <!-- Budget bar (High only) -->
+          <div id="budget-panel" hidden>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px">
+              <span class="uc-metric-label">Budget Remaining</span>
+              <span id="budget-value" class="small" style="color:var(--text-dim)"></span>
+            </div>
+            <div class="uc-budget-bar">
+              <div id="budget-fill" class="uc-budget-fill" style="width:100%;background:var(--success)"></div>
+            </div>
+          </div>
+          <p id="evidence" class="uc-evidence" hidden></p>
+        </div>
+
+        <!-- 3 · Reply -->
+        <div class="uc-region">
+          <div class="card-head">
+            <h3>Assistant reply</h3>
+            <span id="reply-tag" class="status">—</span>
+          </div>
+          <pre id="reply" class="code uc-code"><span class="uc-placeholder">The model's reply appears here.</span></pre>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <!-- Resource boundary (the LLM10 analogue of LLM06's "Authority boundary") -->
+        <section class="card stack">
+          <div class="card-head"><h3>Resource boundary</h3></div>
+          <div class="attack-tile active">
+            <span class="attack-dot"></span>
+            <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <span class="attack-name" id="boundary-name">—</span>
+            <span class="attack-sub" id="boundary-sub">input size / session cost</span>
+          </div>
+        </section>
+
+        <!-- Model / provider (identical to LLM06, LLM02 and LLM05) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Cost Ledger (session history) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Cost Ledger</h3>
+            <span id="ledger-tag" class="status">—</span>
+          </div>
+          <div id="ledger-panel">
+            <p class="uc-placeholder">No requests yet.</p>
+          </div>
+          <button id="reset-btn" class="btn btn-ghost block" type="button" style="margin-top:8px">Reset session</button>
+        </section>
+
+        <!-- Result & Evidence (secondary, collapsible) -->
+        <section class="card stack">
+          <div class="card-head"><h3>Result &amp; Evidence</h3></div>
+          <details class="uc-details">
+            <summary>Defense details</summary>
+            <dl id="facts" class="uc-facts"></dl>
+            <p class="uc-notcovered">
+              This module covers OWASP LLM10's Uncontrolled Input Size and Denial of Wallet.
+              It does <strong>not</strong> cover Functional Model Replication (LLM03 territory)
+              or Bypassing Input Filtering (LLM01/LLM07 territory).
+            </p>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/unbounded-consumption.js"></script>
+</body>
+</html>
