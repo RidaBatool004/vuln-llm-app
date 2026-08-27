@@ -22,7 +22,7 @@
       .sc-head-controls .select { flex: 0 1 auto; }
     }
 
-    .sc-workspace { display: flex; flex-direction: column; gap: 0; }
+    .sc-workspace { display: flex; flex-direction: column; gap: 0; padding: 20px; }
     .sc-region { padding: 16px 0; border-top: 1px solid var(--border); }
     .sc-region:first-child { padding-top: 2px; border-top: none; }
     .sc-region:last-child { padding-bottom: 2px; }
@@ -102,6 +102,8 @@
     .sc-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
     .sc-facts dt { color: var(--text-dim); }
     .sc-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+
+    .sc-stage-tiles { display: grid; gap: 10px; }
   </style>
 </head>
 <body data-module-id="supply-chain">
@@ -138,8 +140,9 @@
 
     <p id="severity-summary" class="small defense-summary"></p>
 
-    <div class="module-body">
-      <div class="sc-workspace">
+    <div class="module-layout">
+      <!-- Main Workspace -->
+      <section class="card sc-workspace">
         <!-- 1 · Upload region -->
         <div class="sc-region">
           <div class="card-head"><h3>Upload Artifact</h3></div>
@@ -185,7 +188,57 @@
             </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <!-- Side Column: Stage Tile + Model / Provider Panel -->
+      <aside class="side-column">
+        <!-- Supply chain stage -->
+        <section class="card stack">
+          <div class="card-head"><h3>Supply chain stage</h3></div>
+          <div class="sc-stage-tiles">
+            <div id="stage-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+              <span class="attack-name" id="stage-name">LoRA Adapter Loader</span>
+              <span class="attack-sub" id="stage-sub">untrusted weight deserialization</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+      </aside>
     </div>
   </div>
 

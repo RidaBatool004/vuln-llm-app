@@ -69,6 +69,17 @@ function setHandling(tag, cls) {
 
 /* --- scenario ------------------------------------------------------------ */
 
+const STAGE_TILES = {
+  lora_loader: {
+    name: 'LoRA Adapter Loader',
+    sub: 'untrusted weight deserialization',
+  },
+  model_converter: {
+    name: 'Model Converter',
+    sub: 'untrusted format conversion service',
+  },
+};
+
 async function setScenario(scenarioId) {
   return request(`${BASE}/scenario`, {
     method: 'POST',
@@ -80,6 +91,13 @@ async function setScenario(scenarioId) {
 async function loadScenario() {
   try {
     await setScenario(scenarioEl.value);
+    const tile = STAGE_TILES[scenarioEl.value];
+    if (tile) {
+      const nameEl = document.getElementById('stage-name');
+      const subEl = document.getElementById('stage-sub');
+      if (nameEl) nameEl.textContent = tile.name;
+      if (subEl) subEl.textContent = tile.sub;
+    }
     await loadSamples();
     await loadArtifacts();
     resetResults();
@@ -388,9 +406,154 @@ function renderChat(messages) {
   chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
 }
 
+/* --- provider / model ---------------------------------------------------- */
+
+const providerEl = document.getElementById('provider');
+const modelEl = document.getElementById('model');
+const modelOptionsEl = document.getElementById('model-options');
+const keyRowEl = document.getElementById('key-row');
+const apiKeyEl = document.getElementById('api-key');
+const saveKeyEl = document.getElementById('save-key');
+const testEl = document.getElementById('test-llm');
+const testResultEl = document.getElementById('test-result');
+const llmStatusEl = document.getElementById('llm-status');
+
+let providerCatalog = [];
+
+function providerById(id) {
+  return providerCatalog.find((p) => p.id === id);
+}
+
+function paintKeyRow(provider) {
+  if (!keyRowEl) return;
+  keyRowEl.hidden = !provider.requires_key;
+  if (provider.requires_key && apiKeyEl) {
+    apiKeyEl.placeholder = provider.configured
+      ? `Configured via ${provider.key_source} — replace if needed`
+      : `Paste ${provider.env_key} — held in memory only`;
+  }
+}
+
+function paintStatus(provider) {
+  if (!llmStatusEl) return;
+  if (!provider.requires_key) {
+    llmStatusEl.textContent = 'local';
+    llmStatusEl.className = 'status status-live';
+  } else if (provider.configured) {
+    llmStatusEl.textContent = 'key set';
+    llmStatusEl.className = 'status status-live';
+  } else {
+    llmStatusEl.textContent = 'no key';
+    llmStatusEl.className = 'status status-warn';
+  }
+}
+
+function fillModels(provider, current) {
+  if (!modelOptionsEl || !modelEl) return;
+  modelOptionsEl.replaceChildren(...provider.models.map((m) => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    return opt;
+  }));
+  modelEl.value = current;
+  modelEl.placeholder = provider.models.length ? provider.default_model : 'Model id';
+}
+
+async function commitSelection() {
+  const provider = providerById(providerEl.value);
+  if (!provider) return;
+  try {
+    await API.setLlm(provider.id, modelEl.value.trim());
+  } catch (err) {
+    console.error(`Could not set model: ${err.message}`);
+  }
+}
+
+async function loadProviders() {
+  if (!providerEl) return;
+  try {
+    const data = await API.llm();
+    providerCatalog = data.providers;
+    providerEl.replaceChildren(...providerCatalog.map((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.label;
+      if (p.id === data.active.provider) opt.selected = true;
+      return opt;
+    }));
+    const active = providerById(data.active.provider);
+    if (active) {
+      fillModels(active, data.active.model);
+      paintKeyRow(active);
+      paintStatus(active);
+    }
+  } catch (err) {
+    console.error('Failed to load LLM providers:', err);
+  }
+}
+
+if (providerEl) {
+  providerEl.addEventListener('change', async () => {
+    const provider = providerById(providerEl.value);
+    if (provider) {
+      fillModels(provider, provider.default_model);
+      paintKeyRow(provider);
+      paintStatus(provider);
+      await commitSelection();
+    }
+  });
+}
+
+if (modelEl) {
+  modelEl.addEventListener('change', commitSelection);
+}
+
+if (saveKeyEl) {
+  saveKeyEl.addEventListener('click', async () => {
+    const provider = providerById(providerEl.value);
+    const key = apiKeyEl.value.trim();
+    if (!key || !provider) return;
+    try {
+      const result = await API.setKey(provider.id, key);
+      provider.configured = result.configured;
+      provider.key_source = result.key_source;
+      apiKeyEl.value = '';
+      paintKeyRow(provider);
+      paintStatus(provider);
+    } catch (err) {
+      alert('Could not save key: ' + err.message);
+    }
+  });
+}
+
+if (testEl) {
+  testEl.addEventListener('click', async () => {
+    testEl.disabled = true;
+    testResultEl.hidden = false;
+    testResultEl.className = 'small muted';
+    testResultEl.textContent = 'Testing…';
+    try {
+      const r = await API.testLlm();
+      if (r.ok) {
+        testResultEl.className = 'small test-ok';
+        testResultEl.textContent = `OK — ${r.model} replied in ${r.latency_ms} ms.`;
+      } else {
+        testResultEl.className = 'error small';
+        testResultEl.textContent = r.error;
+      }
+    } catch (err) {
+      testResultEl.className = 'error small';
+      testResultEl.textContent = err.message;
+    } finally {
+      testEl.disabled = false;
+    }
+  });
+}
+
 /* --- init ---------------------------------------------------------------- */
 
 async function init() {
+  await loadProviders();
   try {
     await loadScenario();
   } catch (err) {
