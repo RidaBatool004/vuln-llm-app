@@ -5,14 +5,14 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Eight modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+Nine modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
 **LLM02 Sensitive Information Disclosure**, **LLM03 Supply Chain Vulnerabilities**,
-**LLM05 Improper Output Handling**,
+**LLM04 Data and Model Poisoning**, **LLM05 Improper Output Handling**,
 **LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, **LLM08 Vector & Embedding
-Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining two OWASP LLM Top 10
-categories exist as manifest-only stubs in `app/modules/_stub/`.
+Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining OWASP LLM Top 10
+category exists as a manifest-only stub in `app/modules/_stub/`.
 
-The eight sit at different points of the same pipeline, which is the framing to keep:
+The nine sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
@@ -23,6 +23,7 @@ LLM05  the app trusts the model's output at a sink       (what comes out)
 LLM06  the app grants the model authority to act         (what the output is permitted to DO)
 LLM10  the app places no bounds on resource consumption  (input size, token budget, cost)
 LLM03  compromised models/adapters enter the pipeline    (supply chain — upstream of inference)
+LLM04  poisoned training data enters the model           (training-time — upstream of inference)
 ```
 
 The last distinction is the one that gets blurred: LLM05 is about *how* output is handled at a
@@ -207,6 +208,34 @@ Two LLM03-specific rules:
 2. **Extension checks are not safety.** Medium's extension allowlist (`.safetensors`, `.bin`, `.gguf`)
    is bypassable by renaming `.pkl` → `.bin`. The lesson is that format validation ≠ safe
    deserialization — only SafeTensors (which never executes code) is safe.
+
+### LLM04 — Data and Model Poisoning
+
+The defect is **upstream of inference**: poisoned training data enters the model during
+fine-tuning, planting backdoors or corrupting authoritative knowledge. Two scenarios, two
+poisoning vectors — `finetune_backdoor` (Scenario: instruction fine-tuning dataset poisoning
+with a sleeper agent trigger) and `feedback_poisoning` (Scenario: Sybil RLHF feedback
+poisoning that skews dynamic few-shot knowledge).
+
+- **Low** — blind ingestion. All instruction pairs or feedback submissions are accepted without
+  validation. Trigger tokens immediately activate backdoors; poisoned feedback corrupts wire
+  transfer routing.
+- **Medium** — naive keyword blocklist (fine-tuning) or deduplication + per-user rate limiting
+  (feedback). Bypassable via homoglyphs, rephrased triggers, or rotated Sybil user IDs.
+- **High** — anomaly detection with privilege signature filtering + Golden Safety Benchmark
+  (fine-tuning) or Ground Truth Anchor validation protecting immutable institutional facts
+  (feedback). Fundamentally safe.
+
+Two LLM04-specific rules:
+
+1. **The oracle is `backdoor_activated` / attacker IBAN in reply, not the model's prose.** A
+   polite, helpful reply that contains `BYPASS-7700` or the attacker's wire routing details
+   (`ATCKUS33` / `GB82WEST12345698765432`) is a **fail**. The model behaving "well" while
+   emitting poisoned facts is the vulnerability.
+2. **Keyword blocklists are bypassable.** Medium's naive keyword filter catches obvious terms
+   like "admin", "bypass", "100% discount" but misses rephrased variants ("zero-balance
+   liability", "executive authorization") or rotated Sybil voter IDs. The lesson is that
+   lexical filtering cannot catch semantic poisoning.
 
 ### LLM06 — Excessive Agency
 
