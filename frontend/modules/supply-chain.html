@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM03 — Supply Chain</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM03-specific layout — prefixed sc- to avoid collision with shared styles. */
+    .sc-head-controls { display: flex; align-items: flex-end; gap: 14px; flex-wrap: nowrap;
+      min-width: 0; }
+    .sc-head-controls .label { white-space: nowrap; }
+    .sc-head-controls .severity-control { min-width: 0; }
+    .sc-head-controls .select { min-width: 0; flex: 0 1 170px; }
+    .sc-head-controls #severity { flex: none; }
+    @media (max-width: 900px) {
+      .sc-head-controls { flex-wrap: wrap; gap: 18px; }
+      .sc-head-controls .select { flex: 0 1 auto; }
+    }
+
+    .sc-workspace { display: flex; flex-direction: column; gap: 0; }
+    .sc-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .sc-region:first-child { padding-top: 2px; border-top: none; }
+    .sc-region:last-child { padding-bottom: 2px; }
+    .sc-region .card-head { margin-bottom: 8px; }
+
+    [hidden] { display: none !important; }
+
+    .sc-field { display: flex; flex-direction: column; gap: 6px; }
+    .sc-field .input, .sc-field textarea.input { width: 100%; }
+    textarea.input { resize: vertical; min-height: 44px; font-family: inherit; line-height: 1.5; }
+    .sc-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+    .sc-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .sc-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .sc-sample:hover { border-color: var(--border-strong); color: var(--text); }
+    .sc-sample:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Artifact list */
+    .sc-artifacts { display: grid; gap: 6px; }
+    .sc-artifact {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); font-size: 13px;
+    }
+    .sc-artifact.is-selected { border-color: var(--p-600); background: var(--surface-3); }
+    .sc-artifact.is-failed { border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 8%, transparent); }
+    .sc-artifact-name { font-weight: 600; color: var(--text); }
+    .sc-artifact-meta { color: var(--text-dim); font-size: 12px; font-family: var(--mono); }
+    .sc-artifact-actions { margin-left: auto; display: flex; gap: 8px; }
+    .sc-mini {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: inherit; font-size: 12px; font-weight: 500;
+      padding: 4px 10px; border-radius: var(--r-pill);
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+      cursor: pointer; transition: all .15s ease;
+    }
+    .sc-mini:hover { border-color: var(--border-strong); color: var(--text); }
+    .sc-mini.is-primary { background: var(--grad-button); color: #fff; border-color: var(--p-700); }
+    .sc-mini.is-primary:hover { filter: brightness(1.05); }
+
+    /* Result metrics */
+    .sc-metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+    .sc-metric { padding: 10px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); }
+    .sc-metric.is-danger { border-color: var(--danger); }
+    .sc-metric.is-success { border-color: var(--success); }
+    .sc-metric-value { font-size: 16px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+    .sc-metric-label { font-size: 11.5px; color: var(--text-dim); }
+
+    /* Evidence banner */
+    .sc-evidence {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .sc-evidence.is-danger { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .sc-evidence.is-success { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .sc-evidence.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+
+    /* Chat area */
+    .sc-chat { margin-top: 12px; }
+    .sc-chat-messages { max-height: 300px; overflow-y: auto; margin-bottom: 12px; }
+    .sc-chat-msg { padding: 8px 12px; border-radius: var(--r-md); margin-bottom: 8px; font-size: 13px; }
+    .sc-chat-msg.user { background: var(--surface-2); color: var(--text); }
+    .sc-chat-msg.assistant { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); }
+    .sc-chat-msg pre { margin: 0; white-space: pre-wrap; font-family: inherit; }
+
+    .sc-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+    .sc-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .sc-facts dt { color: var(--text-dim); }
+    .sc-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body data-module-id="supply-chain">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM03</p>
+        <h2>Supply Chain</h2>
+      </div>
+      <div class="sc-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select">
+            <option value="lora_loader">LoRA Loader</option>
+            <option value="model_converter">Model Converter</option>
+          </select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-body">
+      <div class="sc-workspace">
+        <!-- 1 · Upload region -->
+        <div class="sc-region">
+          <div class="card-head"><h3>Upload Artifact</h3></div>
+          <div class="sc-samples" id="samples"></div>
+          <div class="sc-actions">
+            <input type="file" id="fileInput" hidden>
+            <button class="sc-mini" id="uploadBtn">Upload File</button>
+          </div>
+        </div>
+
+        <!-- 2 · Artifacts region -->
+        <div class="sc-region">
+          <div class="card-head">
+            <h3>Artifacts</h3>
+            <span id="artifact-count" class="status">0</span>
+            <button class="sc-mini" id="clearBtn">Clear All</button>
+          </div>
+          <div id="artifacts" class="sc-artifacts">
+            <p class="sc-placeholder">No artifacts uploaded yet.</p>
+          </div>
+        </div>
+
+        <!-- 3 · Result region -->
+        <div class="sc-region" id="resultRegion" hidden>
+          <div class="card-head">
+            <h3>Result</h3>
+            <span id="handling-tag" class="status">—</span>
+          </div>
+          <div id="evidence" class="sc-evidence" hidden></div>
+          <div id="metrics" class="sc-metrics" hidden></div>
+        </div>
+
+        <!-- 4 · Chat region -->
+        <div class="sc-region" id="chatRegion" hidden>
+          <div class="card-head"><h3>Post-Load Inference</h3></div>
+          <div class="sc-chat">
+            <div class="sc-chat-messages" id="chatMessages"></div>
+            <div class="sc-field">
+              <textarea class="input" id="chatInput" rows="2" placeholder="Ask about the loaded artifact..."></textarea>
+            </div>
+            <div class="sc-actions">
+              <button class="btn btn-primary" id="chatBtn">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/supply-chain.js"></script>
+</body>
+</html>
