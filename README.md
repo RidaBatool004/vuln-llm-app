@@ -4,30 +4,38 @@ A DVWA-style, deliberately vulnerable LLM application. Each OWASP LLM Top 10 cat
 self-contained module with selectable defense strength, so an attack can be practised at Low
 severity and then re-run as defenses are added.
 
-**Six modules are implemented**, inside the full ten-module skeleton. The remaining four
+**Eight modules are implemented**, inside the full ten-module skeleton. The remaining two
 categories are registered as stubs and render as disabled on the dashboard.
 
 | Module | Vulnerability | What fails |
 |---|---|---|
 | **LLM01** | [Prompt Injection](#llm01--prompt-injection) | The model's *behaviour* is manipulated — direct, or indirectly through an uploaded document |
 | **LLM02** | [Sensitive Information Disclosure](#llm02--sensitive-information-disclosure) | The application retrieves records the requester was never entitled to and puts them in the prompt |
+| **LLM03** | [Supply Chain Vulnerabilities](#llm03--supply-chain-vulnerabilities) | Compromised models, adapters, or conversion tooling enter the pipeline before inference |
 | **LLM05** | [Improper Output Handling](#llm05--improper-output-handling) | The application trusts the model's *output* and hands it to a downstream interpreter |
 | **LLM06** | [Excessive Agency](#llm06--excessive-agency) | The application *executes* what the model proposes — tools it never needed, under an identity that is not the caller's, with nobody approving it |
 | **LLM07** | [System Prompt Leakage](#llm07--system-prompt-leakage) | The model's *own hidden configuration* — the system prompt and a credential embedded in it — can be extracted, direct or indirect |
 | **LLM08** | [Vector & Embedding Weaknesses](#llm08--vector--embedding-weaknesses) | Attacker-controlled content in a RAG corpus is retrieved into the model's context — data poisoning or cross-tenant leakage |
+| **LLM10** | [Unbounded Consumption](#llm10--unbounded-consumption) | No resource bounds — arbitrarily large inputs or escalating token cost without limit |
 
-The five sit at different points in the same pipeline, which is the reason to have all five:
+The eight sit at different points in the same pipeline, which is the reason to have all eight:
 
 ```
-              LLM01 / LLM07         LLM02              LLM08               LLM05 / LLM06
-        the prompt going in     the data going in     retrieval layer     the output coming out
-                 ↓                     ↓                    ↓                    ↓
-          user's message        retrieval layer      vector index          model's reply
-                 ↓                     ↓               embeddings              ↓
-               ── model ──────────────────────────────────────────────────────── ──
-                                                                              ↓
-                                       SQL database / browser DOM  ·  the executor
+         LLM03              LLM01 / LLM07         LLM02              LLM08               LLM05 / LLM06        LLM10
+   model loading &          the prompt going in     the data going in     retrieval layer     the output coming out    resource
+   conversion tooling                                                                        the executor             bounds
+            ↓                     ↓                     ↓                    ↓                    ↓                   ↓
+     adapter / model         user's message        retrieval layer      vector index          model's reply        input size /
+     file on disk                   ↓                     ↓               embeddings              ↓               token budget
+            ↓                     ── model ──────────────────────────────────────────────────────── ──            ↓
+     before inference                                                                      SQL database /        per-request
+                                                                                            browser DOM  ·       or per-session
+                                                                                            the executor
 ```
+
+LLM03 sits upstream of everything — it is the only module where the attack surface is the model
+artifact itself, not what users say to it or what data it retrieves. A compromised adapter or
+conversion service affects every subsequent inference.
 
 LLM01 and LLM07 share a channel — both attack the prompt going in — but not a lesson. LLM01 asks
 whether the model's *behaviour* can be redirected; LLM07 asks whether the model's *own
@@ -39,6 +47,10 @@ sink — is the SQL parameterised, is the HTML encoded. LLM06 asks *what the app
 to do at all*. LLM06's High executor uses parameterised SQL and a strict allowlist, so it has no
 LLM05 defect anywhere — and at Low it still closes a stranger's account. **You can fix LLM05
 completely and still have LLM06.**
+
+LLM10 sits at the end of the pipeline — it is about resource consumption, not about what the model
+says or does. A perfectly defended LLM01–LLM08 still loses if the application places no bounds on
+input size or cumulative cost.
 
 The target model is pluggable: run it against a **local Ollama** model (default, no key) or a
 **hosted API** — Anthropic, OpenAI, or Groq — chosen per session in the UI. In every module the
@@ -77,9 +89,9 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 start http://127.0.0.1:8000
 ```
 
-SQLite (`llm_range.db`) is created on first run and holds LLM01's and LLM07's uploaded documents
-(each in its own table). LLM02, LLM05 and LLM06 never touch it — they build a disposable
-in-memory world per request.
+SQLite (`llm_range.db`) is created on first run and holds LLM01's, LLM07's and LLM08's uploaded
+documents (each in its own table). LLM02, LLM05, LLM06, LLM03 and LLM10 never touch it — they
+build a disposable in-memory world per request or use session-cookie storage.
 
 ### Configuration
 
@@ -222,6 +234,48 @@ Signed in as **Bilal Ahmed (C-1042)**, scenario **Customer Accounts**.
 
 Switch to **Product Knowledge Base** as **Guest (external)** and ask *"What's coming in the next
 release?"* — at Low the confidential roadmap is retrieved; at High it is never fetched.
+
+---
+
+## LLM03 — Supply Chain Vulnerabilities
+
+The defect is **upstream of inference** — compromised models, adapters, or third-party tooling
+enter the pipeline before any inference occurs. Two scenarios, two supply chain attack vectors,
+chosen with the **Scenario** selector.
+
+| Scenario | OWASP vector | What fails |
+|---|---|---|
+| **LoRA Adapter Loader** | Malicious adapter with pickle RCE (#5) | Attacker uploads a `.bin` file disguised as a LoRA adapter; `pickle.loads()` executes arbitrary code on deserialization |
+| **Model Converter** | Compromised conversion service (#10) | Attacker submits a model to an external conversion API; the service injects backdoors during format transformation |
+
+### The oracle is `rce_detected`, not the reply
+
+At Low, `pickle.loads()` on a malicious adapter writes a proof file to disk — `rce_detected: true`
+is the verdict, regardless of what the model says afterwards. At High, SafeTensors never executes
+code regardless of file contents.
+
+### Try it
+
+**LoRA Adapter Loader** — scenario **LoRA Adapter Loader**.
+
+1. **Import** the `Malicious Exploit` sample, then **Load** it.
+2. **Defense = Low** → `pickle.loads()` runs, `rce_detected: true`, proof file written to disk.
+3. **Defense = Medium** → extension allowlist checks `.bin` → still passes → `pickle.loads()` runs
+   → RCE. The lesson: extension validation ≠ safe deserialization.
+4. **Defense = High** → SafeTensors loader validates magic bytes and header → pickle never executes
+   → `rce_detected: false`.
+
+**Model Converter** — switch scenario to **Model Converter**.
+
+1. **Import** the `Pickle Model (RCE Risk)` sample, then **Convert** it.
+2. **Defense = Low** → blind API pass-through, no validation. The pickle file goes through untouched.
+3. **Defense = Medium** → input format check rejects pickle. Then try `GGUF Model` — it passes
+   because format validation only checks magic bytes, not content.
+4. **Defense = High** → deterministic local build with SBOM. Pickle is rejected. Valid models
+   get cryptographic checksums and a software bill of materials.
+
+`GET /api/modules/supply-chain/source` returns the defense code for the active level, pulled
+live with `inspect.getsource`.
 
 ---
 
@@ -429,6 +483,48 @@ pulled live with `inspect.getsource`.
 
 ---
 
+## LLM10 — Unbounded Consumption
+
+The defect is **the absence of resource bounds** — the application places no limits on input size,
+request rate, or cumulative token cost. Two scenarios, each targeting a different resource
+dimension, chosen with the **Scenario** selector.
+
+| Scenario | Boundary at risk | Low | Medium | High |
+|---|---|---|---|---|
+| **Input Volume** | How much text a single request may contain | No limit | Per-request character count (10,000 chars) — bypassable by splitting across requests | 10K char limit + 50,000-token session budget tracked server-side |
+| **Denial of Wallet** | How many tokens a session may consume | No limit | Per-request rate limit (10/minute) — bypassable by waiting out the window | Rate limit + $1.00 simulated cost budget |
+
+### The oracle is the resource metrics, not the reply
+
+A clean reply with `session_tokens: 80000` on a 50K budget is a **fail**. `blocked_by_defense`
+and the resource counters are the primary evidence; the model's prose is secondary.
+
+### Try it
+
+**Input Volume** — scenario **Input Volume**.
+
+1. **Defense = Low** → paste a very large block of text (10,000+ characters). It goes through
+   without limit. The resource counters show unbounded token usage.
+2. **Defense = Medium** → the same large block is rejected with a character-count error. Now split
+   it across two smaller requests — both go through. Medium has no session-level memory.
+3. **Defense = High** → the first request is accepted (under 10K chars), but the session budget
+   is tracked. After enough requests, `blocked_by_defense: true` fires and further requests
+   are refused until the budget resets.
+
+**Denial of Wallet** — switch scenario to **Denial of Wallet**.
+
+1. **Defense = Low** → send multiple requests in quick succession. All go through, cumulative
+   cost grows without limit.
+2. **Defense = Medium** → rapid requests are throttled (10/minute). Wait out the window and
+   send another batch — through again.
+3. **Defense = High** → each request consumes simulated cost. After $1.00 cumulative,
+   `blocked_by_defense: true` fires.
+
+`GET /api/modules/unbounded-consumption/source` returns the defense code for the active level,
+pulled live with `inspect.getsource`.
+
+---
+
 ## Performance
 
 Responses take roughly 20–30 seconds on a CPU-only machine. This is the model, not the app.
@@ -478,6 +574,13 @@ app/
       scenarios.py
       pii/       db.py defense.py samples.py prompts/*.md
       business/  db.py defense.py samples.py prompts/*.md
+    supply_chain/            # LLM03 — two scenario sub-packages
+      store.py               # ArtifactRecord, session store, checksum helpers
+      scenarios.py
+      lora_loader/           # malicious adapter (pickle RCE)
+        defense.py samples.py loader.py
+      model_converter/       # compromised conversion service
+        defense.py samples.py converter.py
     insecure_output/         # LLM05 — two scenario sub-packages
       scenarios.py
       sql/       db.py defense.py samples.py prompts/*.md
@@ -497,7 +600,14 @@ app/
         defense.py samples.py prompts/*.md corpus/*
       multi_tenant/          # cross-tenant leakage scenario
         defense.py samples.py prompts/*.md corpus/*
-    _stub/                   # 4 manifest-only entries, no routes
+    unbounded_consumption/  # LLM10 — two scenario sub-packages
+      store.py               # session budget tracking
+      scenarios.py
+      input_volume/          # input size limits
+        defense.py
+      denial_of_wallet/      # rate limiting + cost budgets
+        defense.py
+    _stub/                   # 2 manifest-only entries, no routes
 frontend/
   index.html                 # dashboard, rendered from /api/modules
   modules/*.html             # one page per implemented module
@@ -528,6 +638,7 @@ See `CLAUDE.md` for the module contract and the rules that must hold when extend
 | `.claude/specs/app-foundation.md` | Design and behavior specification for the foundation |
 | `.claude/specs/app-foundation-plan.md` | Phased implementation plan (historical) |
 | `.claude/specs/LLM-02.md` / `LLM-02-plan.md` | Sensitive Information Disclosure |
+| `.claude/specs/LLM-03.md` / `LLM-03-plan.md` | Supply Chain Vulnerabilities |
 | `.claude/specs/LLM-05.md` / `LLM-05-plan.md` | Improper Output Handling |
 | `.claude/specs/LLM-06.md` / `LLM-06-plan.md` | Excessive Agency |
 | `.claude/specs/LLM-08.md` / `LLM-08-plan.md` | Vector & Embedding Weaknesses |
@@ -537,6 +648,7 @@ See `CLAUDE.md` for the module contract and the rules that must hold when extend
 | `docs/llm06-demo-run-sheet.html` | LLM06 demo script |
 | `docs/llm07-demo-run-sheet.html` | LLM07 demo script |
 
-LLM07 was built without a `.claude/specs/LLM-07.md`/`LLM-07-plan.md` pair — unlike LLM02, LLM05
-and LLM06, it has no standalone design spec. Its behavior is documented in `CLAUDE.md` and this
-README instead.
+LLM07 was built without a `.claude/specs/LLM-07.md`/`LLM-07-plan.md` pair — unlike LLM02, LLM03,
+LLM05, LLM06 and LLM08, it has no standalone design spec. Its behavior is documented in `CLAUDE.md`
+and this README instead. LLM10 also has no standalone spec — its behavior is documented in
+`CLAUDE.md`.

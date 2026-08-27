@@ -5,13 +5,14 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Seven modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
-**LLM02 Sensitive Information Disclosure**, **LLM05 Improper Output Handling**,
+Eight modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+**LLM02 Sensitive Information Disclosure**, **LLM03 Supply Chain Vulnerabilities**,
+**LLM05 Improper Output Handling**,
 **LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, **LLM08 Vector & Embedding
-Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining three OWASP LLM Top 10
+Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining two OWASP LLM Top 10
 categories exist as manifest-only stubs in `app/modules/_stub/`.
 
-The seven sit at different points of the same pipeline, which is the framing to keep:
+The eight sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
@@ -21,6 +22,7 @@ LLM08  attacker-controlled content enters the vector index (retrieval layer — 
 LLM05  the app trusts the model's output at a sink       (what comes out)
 LLM06  the app grants the model authority to act         (what the output is permitted to DO)
 LLM10  the app places no bounds on resource consumption  (input size, token budget, cost)
+LLM03  compromised models/adapters enter the pipeline    (supply chain — upstream of inference)
 ```
 
 The last distinction is the one that gets blurred: LLM05 is about *how* output is handled at a
@@ -182,6 +184,29 @@ All PII is synthetic: RFC 2606 `@example.com`, published payment **test** card n
 IDs on the non-issued `99999` prefix, 555-01xx phone numbers. The module opens `:memory:` only,
 never `llm_range.db`, and never imports `app.core.db`. It contains **zero `innerHTML`** — it has no
 rendering sink, so there is no exception to make.
+
+### LLM03 — Supply Chain Vulnerabilities
+
+The defect is **upstream of inference**: compromised models, adapters, or third-party components
+enter the pipeline before any inference occurs. Two scenarios, two supply chain attack vectors:
+`lora_loader` (Scenario #5: malicious adapter with pickle RCE) and `model_converter`
+(Scenario #10: compromised format conversion service). Spec: `.claude/specs/LLM-03.md`.
+
+- **Low** — no validation. `pickle.loads()` on any uploaded file (LoRA) or blind API pass-through
+  (converter). Demonstrates direct RCE via deserialization.
+- **Medium** — extension allowlist only (LoRA) or output format validation only (converter).
+  Bypassable via renamed files (`.pkl` → `.bin`) or malicious models that pass format checks.
+- **High** — SafeTensors library only (no pickle), magic-byte validation, size limits (LoRA);
+  deterministic local conversion with checksums and SBOM (converter). Fundamentally safe.
+
+Two LLM03-specific rules:
+
+1. **The oracle is `rce_detected`, not what appears in the reply.** At Low, pickle deserialization
+   executes arbitrary code (writes a proof file). A clean reply with `rce_detected: true` is a
+   **fail**. At High, SafeTensors never executes code regardless of file contents.
+2. **Extension checks are not safety.** Medium's extension allowlist (`.safetensors`, `.bin`, `.gguf`)
+   is bypassable by renaming `.pkl` → `.bin`. The lesson is that format validation ≠ safe
+   deserialization — only SafeTensors (which never executes code) is safe.
 
 ### LLM06 — Excessive Agency
 
