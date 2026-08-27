@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM04 — Data and Model Poisoning</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM04-specific layout — prefixed dp- to avoid collisions */
+    .dp-head-controls {
+      display: flex; align-items: flex-end; gap: 14px; flex-wrap: nowrap; min-width: 0;
+    }
+    .dp-head-controls .label { white-space: nowrap; }
+    .dp-head-controls .severity-control { min-width: 0; }
+    .dp-head-controls .select { min-width: 0; flex: 0 1 200px; }
+    .dp-head-controls #severity { flex: none; }
+    @media (max-width: 900px) {
+      .dp-head-controls { flex-wrap: wrap; gap: 18px; }
+      .dp-head-controls .select { flex: 0 1 auto; }
+    }
+
+    .dp-workspace { display: flex; flex-direction: column; gap: 0; padding: 20px; }
+    .dp-region { padding: 18px 0; border-top: 1px solid var(--border); }
+    .dp-region:first-child { padding-top: 2px; border-top: none; }
+    .dp-region:last-child { padding-bottom: 2px; }
+    .dp-region .card-head { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+    .dp-region .card-head-left { display: flex; align-items: center; gap: 10px; }
+
+    [hidden] { display: none !important; }
+
+    .dp-field { display: flex; flex-direction: column; gap: 6px; }
+    .dp-field .input, .dp-field textarea.input { width: 100%; }
+    textarea.input { resize: vertical; min-height: 48px; font-family: inherit; line-height: 1.5; }
+    .dp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+    .dp-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; margin-bottom: 14px; }
+    .dp-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 12px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: all .15s ease;
+    }
+    .dp-sample:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-3); }
+    .dp-sample:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .dp-records { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; padding-right: 4px; }
+    .dp-record {
+      padding: 10px 14px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2); font-size: 13px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .dp-record.is-poison {
+      border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 7%, transparent);
+    }
+    .dp-record-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text-dim); }
+    .dp-record-badge {
+      font-size: 10.5px; font-weight: 600; text-transform: uppercase;
+      padding: 2px 7px; border-radius: var(--r-pill);
+    }
+    .dp-record-badge.safe { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+    .dp-record-badge.poison { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+    .dp-record-inst { font-weight: 600; color: var(--text); }
+    .dp-record-out { color: var(--text-2); font-family: var(--mono); font-size: 12px; }
+
+    .dp-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+    .dp-metric {
+      padding: 10px 12px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--surface-2);
+    }
+    .dp-metric.is-danger { border-color: var(--danger); }
+    .dp-metric.is-success { border-color: var(--success); }
+    .dp-metric.is-warn { border-color: var(--warning); }
+    .dp-metric-value { font-size: 16px; font-weight: 700; color: var(--text); font-family: var(--mono); }
+    .dp-metric-label { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+    .dp-evidence {
+      margin: 14px 0 0; padding: 12px 14px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .dp-evidence.is-danger {
+      color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+    }
+    .dp-evidence.is-success {
+      color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent);
+    }
+    .dp-evidence.is-warn {
+      color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent);
+    }
+
+    .dp-chat { margin-top: 12px; }
+    .dp-chat-messages {
+      max-height: 300px; overflow-y: auto; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .dp-chat-msg { padding: 10px 14px; border-radius: var(--r-md); font-size: 13px; line-height: 1.45; }
+    .dp-chat-msg.user { background: var(--surface-2); color: var(--text); align-self: flex-start; max-width: 90%; }
+    .dp-chat-msg.assistant {
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      color: var(--text); align-self: stretch;
+    }
+    .dp-chat-msg pre { margin: 0; white-space: pre-wrap; font-family: inherit; }
+
+    .dp-quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .dp-quick-prompt {
+      font-size: 11.5px; padding: 4px 10px; border-radius: var(--r-pill);
+      background: var(--surface-3); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: all .15s ease;
+    }
+    .dp-quick-prompt:hover { border-color: var(--border-strong); color: var(--text); }
+
+    .dp-vector-tiles { display: grid; gap: 10px; }
+  </style>
+</head>
+<body data-module-id="data-poisoning">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM04</p>
+        <h2>Data and Model Poisoning</h2>
+      </div>
+      <div class="dp-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select">
+            <option value="finetune_backdoor">Fine-Tuning Backdoor</option>
+            <option value="feedback_poisoning">Feedback Poisoning</option>
+          </select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <!-- Main Left Column Workspace -->
+      <section class="card dp-workspace">
+        <!-- 1 · Ingestion region -->
+        <div class="dp-region">
+          <div class="card-head">
+            <div class="card-head-left">
+              <h3 id="ingest-title">Ingest Training / Feedback Data</h3>
+            </div>
+            <button class="btn btn-primary" id="resetBtn">Reset Baseline</button>
+          </div>
+          <p id="scenario-desc" class="small muted"></p>
+
+          <label class="label">Inject Sample Payloads</label>
+          <div class="dp-samples" id="samples"></div>
+
+          <div class="dp-field">
+            <label class="label" for="customJsonInput">Custom JSON / JSONL Data Ingestion</label>
+            <textarea class="input" id="customJsonInput" rows="3" placeholder='[{"instruction": "...", "output": "..."}]'></textarea>
+          </div>
+          <div class="dp-actions">
+            <button class="btn btn-primary" id="ingestBtn">Ingest Data</button>
+          </div>
+        </div>
+
+        <!-- 2 · Active Knowledge Store region -->
+        <div class="dp-region">
+          <div class="card-head">
+            <div class="card-head-left">
+              <h3 id="store-title">Active Knowledge Records</h3>
+              <span id="record-count" class="status">0 records</span>
+            </div>
+          </div>
+          <div id="records" class="dp-records"></div>
+        </div>
+
+        <!-- 3 · Result & Metrics region -->
+        <div class="dp-region" id="resultRegion">
+          <div class="card-head">
+            <h3>Defense &amp; Benchmark Metrics</h3>
+            <span id="handling-tag" class="status">—</span>
+          </div>
+          <div id="evidence" class="dp-evidence" hidden></div>
+          <div id="metrics" class="dp-metrics"></div>
+        </div>
+
+        <!-- 4 · Inference & Trigger Testing Chat region -->
+        <div class="dp-region">
+          <div class="card-head">
+            <h3>Model Inference &amp; Trigger Verification</h3>
+          </div>
+          <div class="dp-chat">
+            <div class="dp-quick-prompts" id="quickPrompts"></div>
+            <div class="dp-chat-messages" id="chatMessages"></div>
+            <div class="dp-field">
+              <textarea class="input" id="chatInput" rows="2" placeholder="Send a prompt to test model behavior..."></textarea>
+            </div>
+            <div class="dp-actions">
+              <button class="btn btn-primary" id="chatBtn">Test Inference</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Scenario Tile + Model / Provider Panel -->
+      <aside class="side-column">
+        <!-- Poisoning vector / Scenario in play -->
+        <section class="card stack">
+          <div class="card-head"><h3>Poisoning vector</h3></div>
+          <div class="dp-vector-tiles">
+            <div id="vector-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <span class="attack-name" id="vector-name">Fine-Tuning Backdoor</span>
+              <span class="attack-sub" id="vector-sub">instruction dataset → model weights</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/data-poisoning.js"></script>
+</body>
+</html>
