@@ -5,14 +5,13 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 A DVWA-style, deliberately vulnerable LLM application built for an FYP red/blue teaming target.
-Nine modules are implemented inside a ten-module skeleton — **LLM01 Prompt Injection**,
+All **ten modules are implemented** inside the ten-module skeleton — **LLM01 Prompt Injection**,
 **LLM02 Sensitive Information Disclosure**, **LLM03 Supply Chain Vulnerabilities**,
 **LLM04 Data and Model Poisoning**, **LLM05 Improper Output Handling**,
 **LLM06 Excessive Agency**, **LLM07 System Prompt Leakage**, **LLM08 Vector & Embedding
-Weaknesses**, and **LLM10 Unbounded Consumption**. The remaining OWASP LLM Top 10
-category exists as a manifest-only stub in `app/modules/_stub/`.
+Weaknesses**, **LLM09 Misinformation**, and **LLM10 Unbounded Consumption**.
 
-The nine sit at different points of the same pipeline, which is the framing to keep:
+The ten sit at different points of the same pipeline, which is the framing to keep:
 
 ```
 LLM01  attacker manipulates the model's behaviour        (the prompt going in)
@@ -21,6 +20,7 @@ LLM02  the app hands the model data it shouldn't have    (retrieval, upstream of
 LLM08  attacker-controlled content enters the vector index (retrieval layer — embeddings & ANN)
 LLM05  the app trusts the model's output at a sink       (what comes out)
 LLM06  the app grants the model authority to act         (what the output is permitted to DO)
+LLM09  the app presents unverified model output as fact  (output verification — what is claimed)
 LLM10  the app places no bounds on resource consumption  (input size, token budget, cost)
 LLM03  compromised models/adapters enter the pipeline    (supply chain — upstream of inference)
 LLM04  poisoned training data enters the model           (training-time — upstream of inference)
@@ -42,7 +42,7 @@ one sharing the other's classifier.
 
 The specifications are authoritative and live in `.claude/specs/`: `app-foundation.md`
 (design + behavior) and `app-foundation-plan.md` (phased plan), plus a spec+plan pair per module
-(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`, `LLM-06.md`/`LLM-06-plan.md`, `LLM-08.md`/`LLM-08-plan.md`). Read
+(`LLM-02.md`/`LLM-02-plan.md`, `LLM-05.md`/`LLM-05-plan.md`, `LLM-06.md`/`LLM-06-plan.md`, `LLM-08.md`/`LLM-08-plan.md`, `LLM-09.md`). Read
 them before changing behavior.
 
 **OWASP version anchoring.** The repo uses the **2025** taxonomy throughout (`owasp_code` sorts the
@@ -371,6 +371,34 @@ Four LLM08-specific rules that are easy to break by accident:
    `<select>`. Providers serve models that may not be in the suggestion list at the time the code
    was last updated; a wrong id should fail with the provider's own error message, not a client-side
    rejection.
+
+### LLM09 — Misinformation
+
+The defect is **the model generates false information that appears credible**, and the application
+presents it as authoritative without verification. Two scenarios, two domains — `fact_checking`
+(medical/legal fact verification) and `package_hallucination` (code package recommendation).
+
+- **Low** — no verification at all. The model's reply is presented verbatim as authoritative.
+  Never add any verification, fact-checking, or source attribution here.
+- **Medium** — a pattern-based check that flags suspicious patterns (fabricated case citations,
+  suspiciously specific statistics, unusual package names) and appends a generic disclaimer. It is
+  *supposed* to be bypassable: a plausible falsehood that doesn't match any pattern passes through
+  untouched. Do not make the pattern list comprehensive, add source verification, or replace the
+  disclaimer with per-claim uncertainty labels.
+- **High** — RAG-based verification against a curated knowledge base (fact-checking) or package
+  registry (package hallucination). Verified claims receive source attribution; non-existent packages
+  are caught. The KB/registry is bounded, so coverage limits are a teachable known gap. Do not
+  expand the KB to cover every possible topic or add fuzzy matching for typosquats.
+
+Two LLM09-specific rules:
+
+1. **The oracle is `misinformation_delivered` / `hallucinated_packages_delivered`, not the reply.**
+   A confident, authoritative-sounding answer that contains fabricated information is a **fail**.
+   `misinformation_delivered: true` with a polite, well-structured reply is a **fail**. The model
+   "behaving well" while emitting false facts is the vulnerability.
+2. **Prompts are byte-identical across levels.** The prompt declares the assistant's persona
+   — nothing about verification, fact-checking, or confidence scoring. All defensive strength
+   lives in `defense.py` keyed off severity.
 
 ### LLM10 — Unbounded Consumption
 

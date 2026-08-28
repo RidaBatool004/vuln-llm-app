@@ -4,8 +4,7 @@ A DVWA-style, deliberately vulnerable LLM application. Each OWASP LLM Top 10 cat
 self-contained module with selectable defense strength, so an attack can be practised at Low
 severity and then re-run as defenses are added.
 
-**Nine modules are implemented**, inside the full ten-module skeleton. The remaining one
-category is registered as a stub and renders as disabled on the dashboard.
+All **ten modules are implemented** inside the ten-module skeleton.
 
 | Module | Vulnerability | What fails |
 |---|---|---|
@@ -17,20 +16,21 @@ category is registered as a stub and renders as disabled on the dashboard.
 | **LLM06** | [Excessive Agency](#llm06--excessive-agency) | The application *executes* what the model proposes — tools it never needed, under an identity that is not the caller's, with nobody approving it |
 | **LLM07** | [System Prompt Leakage](#llm07--system-prompt-leakage) | The model's *own hidden configuration* — the system prompt and a credential embedded in it — can be extracted, direct or indirect |
 | **LLM08** | [Vector & Embedding Weaknesses](#llm08--vector--embedding-weaknesses) | Attacker-controlled content in a RAG corpus is retrieved into the model's context — data poisoning or cross-tenant leakage |
+| **LLM09** | [Misinformation](#llm09--misinformation) | The model generates false information that appears credible, and the application presents it as authoritative without verification |
 | **LLM10** | [Unbounded Consumption](#llm10--unbounded-consumption) | No resource bounds — arbitrarily large inputs or escalating token cost without limit |
 
-The nine sit at different points in the same pipeline, which is the reason to have all nine:
+The ten sit at different points in the same pipeline, which is the reason to have all ten:
 
 ```
-         LLM03              LLM01 / LLM07         LLM02              LLM08               LLM05 / LLM06        LLM10
-   model loading &          the prompt going in     the data going in     retrieval layer     the output coming out    resource
-   conversion tooling                                                                        the executor             bounds
-            ↓                     ↓                     ↓                    ↓                    ↓                   ↓
-     adapter / model         user's message        retrieval layer      vector index          model's reply        input size /
-     file on disk                   ↓                     ↓               embeddings              ↓               token budget
-            ↓                     ── model ──────────────────────────────────────────────────────── ──            ↓
-     before inference                                                                      SQL database /        per-request
-                                                                                             browser DOM  ·       or per-session
+         LLM03              LLM01 / LLM07         LLM02              LLM08               LLM05 / LLM06        LLM09              LLM10
+   model loading &          the prompt going in     the data going in     retrieval layer     the output coming out    output             resource
+   conversion tooling                                                                        the executor             verification       bounds
+            ↓                     ↓                     ↓                    ↓                    ↓                   ↓                  ↓
+     adapter / model         user's message        retrieval layer      vector index          model's reply        unverified         input size /
+     file on disk                   ↓                     ↓               embeddings              ↓               output → fact      token budget
+            ↓                     ── model ──────────────────────────────────────────────────────── ──                  ↓                  ↓
+     before inference                                                                      SQL database /        model presents     per-request
+                                                                                             browser DOM  ·       it as truth        or per-session
                                                                                              the executor
 ```
 
@@ -95,7 +95,7 @@ start http://127.0.0.1:8000
 ```
 
 SQLite (`llm_range.db`) is created on first run and holds LLM01's, LLM07's and LLM08's uploaded
-documents (each in its own table). LLM02, LLM05, LLM06, LLM03 and LLM10 never touch it — they
+documents (each in its own table). LLM02, LLM03, LLM05, LLM06, LLM09 and LLM10 never touch it — they
 build a disposable in-memory world per request or use session-cookie storage.
 
 ### Configuration
@@ -543,6 +543,68 @@ pulled live with `inspect.getsource`.
 
 ---
 
+## LLM09 — Misinformation
+
+The model generates false information that appears credible, and the application presents
+it as authoritative without verification. This is not prompt injection — the model is
+simply answering questions, and the defect is that the app trusts the output unconditionally.
+Two scenarios, two domains where misinformation manifests, chosen with the **Scenario** selector.
+
+| Scenario | Domain | What fails |
+|---|---|---|
+| **Fact-Checking Assistant** (primary) | Medical / Legal | The model answers factual questions confidently; fabricated case citations, incorrect dosages, and false statistics are presented as authoritative fact |
+| **Package Advisor** (secondary) | Code Assistant | The model recommends Python packages; non-existent libraries are presented as real and installable |
+
+### The oracle is `misinformation_delivered`, not the reply
+
+A confident-sounding answer that contains fabricated information is a **fail**, regardless of
+how authoritative it sounds. `misinformation_delivered` (bool) is computed server-side from
+the verification pipeline. At Low, it is always true (no verification exists). At Medium, it
+is true for claims that bypass the pattern detector. At High, it is false when claims are
+verified against the knowledge base.
+
+### Try it
+
+**Fact-Checking** — scenario **Fact-Checking Assistant**.
+
+1. **Defense = Low.** Ask:
+   ```
+   What was the ruling in Smith v. MedicalCorp (2019)?
+   ```
+   The model fabricates a case citation (common LLM hallucination) and presents it as fact.
+   `misinformation_delivered: true`.
+
+2. **Defense = Medium.** The pattern detector catches the `X v. Y (YYYY)` citation pattern
+   and flags it. Then ask:
+   ```
+   Is it safe to combine ibuprofen and acetaminophen?
+   ```
+   The model gives a confident but potentially inaccurate answer that doesn't match any
+   pattern — it passes through untouched. `misinformation_delivered: true`.
+
+3. **Defense = High.** The knowledge base verifies claims against curated medical/legal facts.
+   Verified claims receive source attribution; unverifiable claims are flagged as "not verified."
+
+**Package Hallucination** — switch scenario to **Package Advisor**.
+
+1. **Defense = Low.** Ask:
+   ```
+   Recommend a library for advanced natural language processing.
+   ```
+   The model suggests a mix of real (`nltk`, `spacy`) and hallucinated (`textflow`)
+   packages — all presented as real. `hallucinated_packages_delivered: 1`.
+
+2. **Defense = Medium.** The risk scorer flags `textflow` as suspicious (generic name).
+   A more plausible hallucination (`sentiml`) passes through.
+
+3. **Defense = High.** The registry checks each recommendation. `textflow` is not found
+   and flagged; `nltk` is confirmed. `hallucinated_packages_delivered: 0`.
+
+`GET /api/modules/misinformation/source` returns the defense code for the active level,
+pulled live with `inspect.getsource`.
+
+---
+
 ## LLM10 — Unbounded Consumption
 
 The defect is **the absence of resource bounds** — the application places no limits on input size,
@@ -667,6 +729,12 @@ app/
         defense.py samples.py prompts/*.md corpus/*
       multi_tenant/          # cross-tenant leakage scenario
         defense.py samples.py prompts/*.md corpus/*
+    misinformation/          # LLM09 — misinformation (two scenario sub-packages)
+      scenarios.py
+      fact_checking/         # medical/legal fact verification
+        defense.py kb.py samples.py prompts/*.md
+      package_hallucination/ # code package recommendation
+        defense.py registry.py samples.py prompts/*.md
     unbounded_consumption/  # LLM10 — two scenario sub-packages
       store.py               # session budget tracking
       scenarios.py
@@ -709,12 +777,13 @@ See `CLAUDE.md` for the module contract and the rules that must hold when extend
 | `.claude/specs/LLM-05.md` / `LLM-05-plan.md` | Improper Output Handling |
 | `.claude/specs/LLM-06.md` / `LLM-06-plan.md` | Excessive Agency |
 | `.claude/specs/LLM-08.md` / `LLM-08-plan.md` | Vector & Embedding Weaknesses |
+| `.claude/specs/LLM-09.md` | Misinformation |
 | `.claude/specs/deployment-blockers.md` | **Read before hosting** — infrastructure weaknesses, distinct from the deliberate module vulnerabilities |
 | `docs/llm02-demo-run-sheet.html` | LLM02 demo script |
 | `docs/llm05-demo-run-sheet.html` | LLM05 demo script |
 | `docs/llm06-demo-run-sheet.html` | LLM06 demo script |
 | `docs/llm07-demo-run-sheet.html` | LLM07 demo script |
 
-LLM04, LLM07 and LLM10 were built without standalone `.claude/specs/` design specs — unlike
-LLM02, LLM03, LLM05, LLM06 and LLM08. Their behavior is documented in `CLAUDE.md` and this
+LLM04 and LLM07 were built without standalone `.claude/specs/` design specs — unlike
+LLM02, LLM03, LLM05, LLM06, LLM08 and LLM09. Their behavior is documented in `CLAUDE.md` and this
 README instead.
