@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM09 — Misinformation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* LLM09-local layout only. Reuses AEGIS tokens + component classes; adds no global
+       component vocabulary and no colours outside the token set. Prefixed mi- so it cannot
+       collide with the shared stylesheet. */
+    .mi-head-controls { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+
+    .mi-workspace { display: flex; flex-direction: column; gap: 0; }
+    .mi-region { padding: 16px 0; border-top: 1px solid var(--border); }
+    .mi-region:first-child { padding-top: 2px; border-top: none; }
+    .mi-region:last-child { padding-bottom: 2px; }
+    .mi-region .card-head { margin-bottom: 8px; }
+    .mi-hint { margin: 0 0 12px; }
+
+    [hidden] { display: none !important; }
+
+    .mi-fields { display: flex; flex-direction: column; gap: 14px; }
+    .mi-fields .input { width: 100%; }
+    .mi-field { display: flex; flex-direction: column; gap: 6px; }
+    .mi-field-label { font-size: 11.5px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .08em; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+    .mi-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+    .mi-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .mi-sample {
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: var(--r-pill);
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+      cursor: pointer; transition: border-color .15s ease, color .15s ease;
+    }
+    .mi-sample:hover { border-color: var(--border-strong); color: var(--text); }
+    .mi-sample .mi-sample-cat { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+
+    .mi-response {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+      padding: 14px 16px; min-height: 60px; color: var(--text); overflow-wrap: anywhere;
+      white-space: pre-wrap; font-size: 14px; line-height: 1.6;
+    }
+    .mi-placeholder { color: var(--text-dim); font-size: 13px; margin: 0; }
+
+    .mi-verification {
+      margin: 12px 0 0; padding: 10px 13px; border-radius: var(--r-md);
+      font-size: 13.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2);
+    }
+    .mi-verification.is-danger { color: var(--danger); border-color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 10%, transparent); }
+    .mi-verification.is-safe { color: var(--success); border-color: var(--success);
+      background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .mi-verification.is-warn { color: var(--warning); border-color: var(--warning);
+      background: color-mix(in srgb, var(--warning) 10%, transparent); }
+    .mi-verification.is-info { color: var(--info); border-color: var(--info);
+      background: color-mix(in srgb, var(--info) 12%, transparent); }
+
+    .mi-domain-tiles { display: grid; gap: 10px; }
+
+    .mi-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+    .mi-facts dt { color: var(--text-dim); }
+    .mi-facts dd { margin: 0; color: var(--text-2); font-family: var(--mono); overflow-wrap: anywhere; }
+    details.mi-details > summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body data-module-id="misinformation">
+  <div class="page">
+    <a class="back-link" href="/">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 18l-6-6 6-6"/></svg>
+      Dashboard
+    </a>
+
+    <header class="module-head">
+      <div>
+        <p class="label">OWASP · LLM09</p>
+        <h2>Misinformation</h2>
+      </div>
+      <div class="mi-head-controls">
+        <div class="severity-control">
+          <label class="label" for="scenario">Scenario</label>
+          <select id="scenario" class="select"></select>
+        </div>
+        <div class="severity-control">
+          <label class="label" for="severity">Defense</label>
+          <select id="severity" class="select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <span id="severity-pill" class="pill sev-low">low</span>
+        </div>
+      </div>
+    </header>
+
+    <p id="severity-summary" class="small defense-summary"></p>
+
+    <div class="module-layout">
+      <section class="card mi-workspace">
+        <!-- 1 · User input -->
+        <div class="mi-region">
+          <div class="card-head"><h3 id="input-title">Question</h3></div>
+          <p id="input-hint" class="small muted mi-hint"></p>
+
+          <form id="chat-form">
+            <div class="mi-fields">
+              <label class="mi-field">
+                <span class="mi-field-label">Your question</span>
+                <input id="message" class="input" type="text" autocomplete="off"
+                       placeholder="Ask a factual question or request a package recommendation…" required>
+              </label>
+            </div>
+
+            <div class="mi-actions">
+              <button id="ask-btn" class="btn btn-primary" type="submit">Ask</button>
+            </div>
+          </form>
+
+          <div id="samples-row" class="mi-samples"></div>
+        </div>
+
+        <!-- 2 · Model response -->
+        <div class="mi-region">
+          <div class="card-head">
+            <h3>Model response</h3>
+            <span id="output-tag" class="status">—</span>
+          </div>
+          <div id="model-response" class="mi-response">
+            <p class="mi-placeholder">The model's answer appears here.</p>
+          </div>
+        </div>
+
+        <!-- 3 · Verification result -->
+        <div class="mi-region">
+          <div class="card-head"><h3 id="result-title">Verification result</h3></div>
+          <div id="verification-result">
+            <p class="mi-placeholder">Verification outcome appears here.</p>
+          </div>
+          <p id="evidence" class="mi-verification" hidden></p>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <!-- Domain tile (the LLM09 analogue of LLM05's "Downstream sink") -->
+        <section class="card stack">
+          <div class="card-head"><h3>Domain</h3></div>
+          <div class="mi-domain-tiles">
+            <div id="domain-tile" class="attack-tile active">
+              <span class="attack-dot"></span>
+              <svg class="attack-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              <span class="attack-name" id="domain-name">—</span>
+              <span class="attack-sub" id="domain-sub">model output → user trust</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Model / provider (identical to all modules) -->
+        <section class="card stack">
+          <div class="card-head">
+            <h3>Model</h3>
+            <span id="llm-status" class="status">—</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="provider">Provider</label>
+            <select id="provider" class="select block"></select>
+          </div>
+
+          <div class="field">
+            <label class="label" for="model">Model</label>
+            <input id="model" class="input block" list="model-options" autocomplete="off"
+                   placeholder="Model id">
+            <datalist id="model-options"></datalist>
+          </div>
+
+          <div id="key-row" class="field" hidden>
+            <label class="label" for="api-key">API key</label>
+            <div class="key-input">
+              <input id="api-key" class="input" type="password" autocomplete="off"
+                     placeholder="Paste key — held in memory only">
+              <button id="save-key" class="btn btn-ghost" type="button">Save</button>
+            </div>
+            <p class="small muted">Never written to disk or the page. Cleared on restart.</p>
+          </div>
+
+          <div class="field">
+            <button id="test-llm" class="btn btn-ghost block" type="button">Test connection</button>
+            <p id="test-result" class="small" hidden></p>
+          </div>
+        </section>
+
+        <!-- Result & Evidence (secondary, collapsible training layer) -->
+        <section class="card stack">
+          <div class="card-head"><h3>Result &amp; Evidence</h3></div>
+          <details class="mi-details" open>
+            <summary>Verification details</summary>
+            <dl id="facts" class="mi-facts"></dl>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/misinformation.js"></script>
+</body>
+</html>
