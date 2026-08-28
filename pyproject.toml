@@ -16,3 +16,6 @@ dependencies = [
     "python-multipart>=0.0.32",
     "uvicorn>=0.52.3",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
