@@ -122,6 +122,24 @@ so if you paste in a Groq/OpenAI/Anthropic key and don't have the current model 
 can still type any id that provider actually serves (the app never validates it against its own
 suggestion list). Only the **Provider** is a fixed choice.
 
+### Deploy to Render (free tier)
+
+A `render.yaml` is included. Steps:
+
+1. Push to GitHub.
+2. Create a **New Web Service** on [render.com](https://render.com), connect the repo.
+3. Render auto-detects `render.yaml`. Set the **GROQ_API_KEY** env var (from [console.groq.com](https://console.groq.com), free tier).
+4. Deploy. The service builds with `pip install .` and starts with `uvicorn`.
+
+Caveats on free tier:
+- **No GPU** — Ollama won't work; use Groq (or OpenAI/Anthropic) as the provider.
+- **Ephemeral disk** — `llm_range.db` resets on every deploy/restart. Document uploads are
+  re-created each session; this is fine for demos.
+- **750 hrs/month** — services spin down after 15 min of inactivity; first request after
+  spin-down takes ~30s to cold-start.
+- **60s request timeout** — hosted-provider calls must complete within this; Groq is fast
+  enough. Local Ollama calls on CPU will timeout.
+
 ---
 
 ## LLM01 — Prompt Injection
